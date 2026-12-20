@@ -4,7 +4,7 @@
 
 **In one line:** *Start as a monolith. Split without rewriting.*
 
-Take the first open task, finish it in one commit, tick it, and repeat.
+Take the first open task, finish it in one commit, tick it, and repeat. Skip a task whose issue has an assignee: someone else is building it.
 
 ## Decided
 

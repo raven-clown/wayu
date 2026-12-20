@@ -1,0 +1,99 @@
+# Comment /take on an issue to get it assigned, or /drop to give it back.
+# Only people who starred the repository get an issue. A pull request from someone who has not
+# starred it gets one comment that asks for a star before review.
+name: Claim
+on:
+  issue_comment: { types: [created] }
+  pull_request_target: { types: [opened] }
+permissions: {}
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+      github.event.issue.state == 'open' && github.event.sender.type != 'Bot' &&
+      (startsWith(github.event.comment.body, '/take') || startsWith(github.event.comment.body, '/drop'))
+    # One command per issue at a time, so two people cannot take the same issue.
+    concurrency: { group: "claim-issue-${{ github.event.issue.number }}" }
+    # Runs no code from the repository. It reads the stargazers and writes one comment.
+    permissions: { issues: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      LOGIN: ${{ github.event.comment.user.login }}
+      ROLE: ${{ github.event.comment.author_association }}
+      NUMBER: ${{ github.event.issue.number }}
+      BODY: ${{ github.event.comment.body }}
+      MAX_OPEN: 2
+    steps:
+      - shell: bash
+        run: |
+          # The first word of the first line. Comments from the web end lines with \r\n.
+          first=${BODY%%$'\n'*}
+          first=${first%$'\r'}
+          read -r cmd _ <<<"$first" || true
+          cmd=${cmd,,}
+          case "$cmd" in /take|/drop) ;; *) exit 0 ;; esac
+          say() { gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$1" >/dev/null; }
+          has() { grep -qxF "$LOGIN" <<<"$1"; }
+          assignees=$(gh api "repos/$REPO/issues/$NUMBER" --jq '.assignees[].login')
+          mine=0
+          if has "$assignees"; then mine=1; fi
+          if [ "$cmd" = /drop ]; then
+            if [ "$mine" != 0 ]; then
+              gh api -X DELETE "repos/$REPO/issues/$NUMBER/assignees" -f "assignees[]=$LOGIN" >/dev/null
+              say "@$LOGIN thanks, the issue is open for someone else now."
+            fi
+            exit 0
+          fi
+          if [ "$mine" != 0 ]; then exit 0; fi
+          if [ -n "$assignees" ]; then
+            say "@$LOGIN this one is taken by ${assignees//$'\n'/, }. Pick another open issue, or ask here if it looks stuck."
+            exit 0
+          fi
+          case "$ROLE" in
+            OWNER|MEMBER|COLLABORATOR) ;;
+            *)
+              stargazers=$(gh api --paginate "repos/$REPO/stargazers?per_page=100" --jq '.[].login')
+              if ! has "$stargazers"; then
+                say "@$LOGIN please star the repository first, then comment \`/take\` again. Stars help other people find Wayu."
+                exit 0
+              fi
+              held=$(gh api --paginate "repos/$REPO/issues?assignee=$LOGIN&state=open&per_page=100" \
+                --jq '.[] | select(.pull_request == null) | .number')
+              open=$(printf '%s' "$held" | grep -c . || true)
+              if [ "$open" -ge "$MAX_OPEN" ]; then
+                say "@$LOGIN you already have $open open issues. Finish or \`/drop\` one, then take this one."
+                exit 0
+              fi
+              ;;
+          esac
+          # GitHub drops an assignee it does not allow without an error, so read the result back.
+          got=$(gh api "repos/$REPO/issues/$NUMBER/assignees" -f "assignees[]=$LOGIN" --jq '.assignees[].login')
+          if has "$got"; then
+            say "@$LOGIN it is yours. Open a draft pull request early, so others can see it moving. If you stop, comment \`/drop\`."
+          else
+            say "@$LOGIN GitHub did not let the bot assign you. A maintainer will do it soon."
+          fi
+
+  pull-request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'pull_request_target' && github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    # Runs no code from the pull request. It reads the stargazers and may write one comment.
+    permissions: { pull-requests: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      LOGIN: ${{ github.event.pull_request.user.login }}
+      NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - shell: bash
+        run: |
+          stargazers=$(gh api --paginate "repos/$REPO/stargazers?per_page=100" --jq '.[].login')
+          if grep -qxF "$LOGIN" <<<"$stargazers"; then exit 0; fi
+          gh api "repos/$REPO/issues/$NUMBER/comments" \
+            -f body="@$LOGIN thanks for the pull request. Please star the repository. Pull requests are reviewed and merged after a star." >/dev/null

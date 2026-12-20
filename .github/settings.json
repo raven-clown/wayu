@@ -76,6 +76,21 @@
       "name": "dependencies",
       "color": "ededed",
       "description": "Updates from Dependabot"
+    },
+    {
+      "name": "easy",
+      "color": "c2e0c6",
+      "description": "A few hours, in one or two files"
+    },
+    {
+      "name": "medium",
+      "color": "fbca04",
+      "description": "About a day. Touches a few files and needs new tests"
+    },
+    {
+      "name": "hard",
+      "color": "d93f0b",
+      "description": "Several days. Read the plan and ask before you start"
     }
   ],
   "rulesets": [

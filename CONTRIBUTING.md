@@ -12,7 +12,7 @@ On Windows, use WSL for the tests that kill processes.
 
 ## Your first change
 
-1. Pick an issue with the label `good first issue` and say that you take it.
+1. Star the repository, pick an open issue without an assignee, and comment `/take` at the start of your comment. A bot assigns it to you. Comment `/drop` if you stop. You can hold 2 open issues at a time.
 2. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), about 5 minutes.
 3. Write a test that fails. Make it pass.
 4. Run `npm run format`, then `npm run verify`.
@@ -20,6 +20,16 @@ On Windows, use WSL for the tests that kill processes.
 6. Open a pull request. Give it a title like `fix: keep cors headers on errors`. The title becomes the commit message. Say what changes for a user. You get a first answer within 2 days.
 
 Questions are welcome in any English. Nobody minds mistakes.
+
+## Which issue to pick
+
+| Label | Size |
+|---|---|
+| `easy` | A few hours, in one or two files. Many are also `good first issue` |
+| `medium` | About a day. Touches a few files and needs new tests |
+| `hard` | Several days. Read the linked part of [PLAN.md](PLAN.md) and ask in the issue before you start |
+
+An issue that names a task from the plan, such as `D-2`, follows the details of that task. Pull requests are reviewed after you star the repository.
 
 ## Good things to build
 
