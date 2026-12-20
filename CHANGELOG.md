@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- A route can set `deprecated: true` to mark it as going away in the OpenAPI document. The route still works the same.
+
 ## 0.1.1
 
 The same code as 0.1.0. Only the way it is published changes.
