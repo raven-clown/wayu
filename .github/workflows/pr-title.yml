@@ -12,7 +12,8 @@ jobs:
     env: { TITLE: "${{ github.event.pull_request.title }}" }
     steps:
       - run: |
-          pattern='^(feat|fix|perf|refactor|docs|test|ci|build|chore|plan|revert|[A-Z][0-9]*-[0-9]+)(\([a-z0-9-]+\))?!?: [a-z0-9`]'
+          # The second form is the title GitHub gives a pull request made with its Revert button.
+          pattern='^((feat|fix|perf|refactor|docs|test|ci|build|chore|plan|revert|[A-Z][0-9]*-[0-9]+)(\([a-z0-9-]+\))?!?: [a-z0-9`]|Revert ".+"$)'
           if ! printf '%s' "$TITLE" | grep -Eq "$pattern"; then
             echo "The title must look like 'fix: keep cors headers on errors' or 'S-2: drop the response init'."
             echo "Types: feat fix perf refactor docs test ci build chore plan revert, or a task id from PLAN.md."

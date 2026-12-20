@@ -71,6 +71,57 @@ test('a missing or partly matching version has no section', () => {
   assert.equal(parseSection(CHANGELOG, '0.2'), undefined)
 })
 
+test('a final release takes the lines of its pre-releases, each once, without their intro', () => {
+  const changelog = `## 0.2.0
+
+Final intro.
+
+### Added
+
+- Final line.
+- Rc line.
+
+## 0.2.0-rc.1 (2027-01-02)
+
+Pre-release intro.
+
+### Added
+
+- Rc line.
+
+### Fixed
+
+- Rc fix.
+
+## 0.1.0
+
+### Added
+
+- Old line.
+`
+  assert.deepEqual(parseSection(changelog, '0.2.0'), {
+    intro: ['Final intro.'],
+    groups: [
+      {
+        heading: 'Added',
+        items: ['Final line.', 'Rc line.'],
+        firstLines: ['- Final line.', '- Rc line.'],
+      },
+      { heading: 'Fixed', items: ['Rc fix.'], firstLines: ['- Rc fix.'] },
+    ],
+  })
+  assert.deepEqual(parseSection(changelog, '0.2.0', false)?.groups, [
+    {
+      heading: 'Added',
+      items: ['Final line.', 'Rc line.'],
+      firstLines: ['- Final line.', '- Rc line.'],
+    },
+  ])
+  assert.deepEqual(parseSection(changelog, '0.2.0-rc.1')?.intro, ['Pre-release intro.'])
+  assert.deepEqual(parseSection(changelog, '0.2.0-rc.1')?.groups[0]?.items, ['Rc line.'])
+  assert.equal(parseSection(changelog, '0.2.0-rc.2'), undefined)
+})
+
 test('the changelog reads the same with Windows line endings', () => {
   const crlf = CHANGELOG.replaceAll('\n', '\r\n')
   assert.deepEqual(parseSection(crlf, '0.2.0'), parseSection(CHANGELOG, '0.2.0'))
@@ -180,11 +231,11 @@ function repository() {
   const head = '# Changelog\n\n## Unreleased\n\n### Added\n\n'
   commit('first', `${head}- Old line.\n`)
   run(...config, 'tag', 'v0.1.0')
-  commit('feat: add status (#12)', `${head}- Old line.\n- \`status\` on routes.\n`)
-  const direct = commit(
-    'fix: refuse dot params',
-    `${head}- Old line.\n- \`status\` on routes.\n- Refuses \`..\` and\n  \`.\` params.\n`,
-  )
+  // #12 adds a longer line that starts like the wrapped line of the next commit.
+  const symbols = '- `a|b` (x) [y] {z} $HOME ^ + ? * \\w \\\n'
+  const added = `${head}- Old line.\n- \`status\` on routes.\n- Refuses \`..\` and dots in names.\n${symbols}`
+  commit('feat: add status (#12)', added)
+  const direct = commit('fix: refuse dot params', `${added}- Refuses \`..\` and\n  \`.\` params.\n`)
   run(...config, 'tag', 'v0.2.0-rc.1')
   const latest = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8')
   commit('chore(deps): bump the tools group (#14)', latest, 'bumped')
@@ -214,7 +265,7 @@ const ADVISORIES = [
 ]
 
 // Pull request 99 does not exist, as when a commit names an issue.
-function answer(path: string, direct: string, advisoriesFail: boolean): Response {
+function answer(path: string, advisoriesFail: boolean): Response {
   const pr = /\/pulls\/(\d+)$/.exec(path)?.[1]
   const login = pr && USERS[pr]
   if (pr) return login ? json({ user: { login } }) : json({}, 404)
@@ -226,20 +277,20 @@ function answer(path: string, direct: string, advisoriesFail: boolean): Response
   return json({ message: `unexpected ${path}` }, 404)
 }
 
-function fakeGitHub(direct: string, advisoriesFail = false) {
+function fakeGitHub(advisoriesFail = false) {
   const asked: string[] = []
   const original = globalThis.fetch
   globalThis.fetch = (async (input: string | URL) => {
     const url = new URL(String(input))
     asked.push(url.pathname + url.search)
-    return answer(url.pathname + url.search, direct, advisoriesFail)
+    return answer(url.pathname + url.search, advisoriesFail)
   }) as typeof fetch
   return { asked, restore: () => (globalThis.fetch = original) }
 }
 
 test('collect credits pull requests and direct commits from git history', async () => {
   const repo = repository()
-  const api = fakeGitHub(repo.direct)
+  const api = fakeGitHub()
   const warn = console.error
   const warnings: string[] = []
   console.error = (message: string) => warnings.push(message)
@@ -251,6 +302,8 @@ test('collect credits pull requests and direct commits from git history', async 
     assert.equal(release.version, '0.2.0')
     assert.deepEqual(Object.fromEntries(release.credits), {
       '`status` on routes.': { author: 'mali', pr: 12 },
+      'Refuses `..` and dots in names.': { author: 'mali', pr: 12 },
+      '`a|b` (x) [y] {z} $HOME ^ + ? * \\w \\': { author: 'mali', pr: 12 },
       'Refuses `..` and `.` params.': { author: 'raven-clown', sha: repo.direct },
       'Docs for status.': { author: 'newbie', pr: 15 },
       // "(#99)" names an issue, so the line is credited through its commit instead.
@@ -277,7 +330,7 @@ test('collect credits pull requests and direct commits from git history', async 
 
 test('a pre-release compares with the tag before it', async () => {
   const repo = repository()
-  const api = fakeGitHub(repo.direct)
+  const api = fakeGitHub()
   try {
     const section = { intro: [], groups: [] }
     const release = await collect('o/r', 'v0.2.0-rc.1', section, repo.dir)
@@ -292,7 +345,7 @@ test('a pre-release compares with the tag before it', async () => {
 
 test('collect still writes notes when advisories cannot be read', async () => {
   const repo = repository()
-  const api = fakeGitHub(repo.direct, true)
+  const api = fakeGitHub(true)
   const warn = console.error
   const warnings: string[] = []
   console.error = (message: string) => warnings.push(message)
@@ -323,8 +376,16 @@ test('pull request titles follow the commit style', () => {
     'S-2: drop the response init',
     'M0-3: publish to npm',
     'docs: `t.file` examples',
+    'Revert "fix: keep cors headers on errors"',
   ])
     assert.match(title, rule, title)
-  for (const title of ['Fix the bug', 'fix: Keep it', 'fix:no space', 'wip', 'Update README.md'])
+  for (const title of [
+    'Fix the bug',
+    'fix: Keep it',
+    'fix:no space',
+    'wip',
+    'Update README.md',
+    'Revert the cors change',
+  ])
     assert.doesNotMatch(title, rule, title)
 })

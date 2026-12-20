@@ -41,27 +41,56 @@ export interface Release {
 const MAINTAINERS = ['raven-clown']
 const SECURITY = 'Security'
 
-/** The part of the changelog under `## <version>`, without the leading `v`. */
-export function parseSection(changelog: string, version: string): Section | undefined {
+const isHeading = (line: string, version: string) =>
+  line === `## ${version}` || line.startsWith(`## ${version} `)
+
+/** The part of the changelog under `## <version>`, without the leading `v`.
+ * A final version also takes the lines of its pre-releases, such as `## 0.2.0-rc.1`, but not
+ * their intro. A line written in both shows once. */
+export function parseSection(
+  changelog: string,
+  version: string,
+  withPreReleases = true,
+): Section | undefined {
   const lines = changelog.split(/\r?\n/)
-  const start = lines.findIndex(
-    (line) => line === `## ${version}` || line.startsWith(`## ${version} `),
-  )
-  if (start < 0) return undefined
+  if (!lines.some((line) => isHeading(line, version))) return undefined
+  const isFinal = withPreReleases && !version.includes('-')
   const section: Section = { intro: [], groups: [] }
-  for (const line of lines.slice(start + 1)) {
-    if (line.startsWith('## ')) break
-    const group = section.groups.at(-1)
-    if (line.startsWith('### '))
-      section.groups.push({ heading: line.slice(4).trim(), items: [], firstLines: [] })
+  lines.forEach((line, i) => {
+    const isOwn = isHeading(line, version)
+    if (isOwn || (isFinal && line.startsWith(`## ${version}-`)))
+      readGroups(lines.slice(i + 1), section, isOwn)
+  })
+  for (const group of section.groups) {
+    const keep = group.items.map((item, i) => group.items.indexOf(item) === i)
+    group.items = group.items.filter((_, i) => keep[i])
+    group.firstLines = group.firstLines.filter((_, i) => keep[i])
+  }
+  return section
+}
+
+// Groups with the same heading become one.
+function groupFor(section: Section, heading: string): Group {
+  const known = section.groups.find((group) => group.heading === heading)
+  if (known) return known
+  const group = { heading, items: [], firstLines: [] }
+  section.groups.push(group)
+  return group
+}
+
+// Adds the lines up to the next `## ` heading.
+function readGroups(lines: string[], section: Section, takeIntro: boolean) {
+  let group: Group | undefined
+  for (const line of lines) {
+    if (line.startsWith('## ')) return
+    if (line.startsWith('### ')) group = groupFor(section, line.slice(4).trim())
     else if (line.startsWith('- ') && group) {
       group.items.push(line.slice(2).trim())
       group.firstLines.push(line.trimEnd())
     } else if (/^\s+\S/.test(line) && group?.items.length)
       group.items[group.items.length - 1] += ` ${line.trim()}`
-    else if (line.trim() && !group) section.intro.push(line.trim())
+    else if (line.trim() && !group && takeIntro) section.intro.push(line.trim())
   }
-  return section
 }
 
 function credit(found: Credit | undefined): string {
@@ -165,7 +194,20 @@ async function creditLines(ctx: Context, groups: Group[]) {
   const pairs = groups.flatMap((group) => group.items.map((item, i) => [item, group.firstLines[i]]))
   for (const [item = '', firstLine = item] of pairs) {
     const format = '--format=%H%x1f%s'
-    const log = git(dir, 'log', '--reverse', format, '-S', firstLine, range, '--', 'CHANGELOG.md')
+    // The whole line must match, so a longer line that starts the same gets no credit for it.
+    const exact = `^${firstLine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[[:space:]]*$`
+    const log = git(
+      dir,
+      'log',
+      '--reverse',
+      format,
+      '--pickaxe-regex',
+      '-S',
+      exact,
+      range,
+      '--',
+      'CHANGELOG.md',
+    )
     const [sha, subject = ''] = (log.split('\n')[0] ?? '').split('\x1f')
     if (!sha) continue
     const pr = prOf(subject)
@@ -268,9 +310,12 @@ async function main(args: string[]) {
   const isCheck = args[0] === '--check'
   const tag = isCheck ? args[1] : args[0]
   if (!tag?.startsWith('v')) throw new Error('Give the tag, such as v0.1.1')
-  const section = parseSection(readFileSync('CHANGELOG.md', 'utf8'), tag.slice(1))
-  if (!section?.groups.some((group) => group.items.length))
+  const changelog = readFileSync('CHANGELOG.md', 'utf8')
+  // The version's own heading needs a line, so lines left under Unreleased after an rc show up.
+  const own = parseSection(changelog, tag.slice(1), false)
+  if (!own?.groups.some((group) => group.items.length))
     throw new Error(`CHANGELOG.md needs a "## ${tag.slice(1)}" section with at least one line`)
+  const section = parseSection(changelog, tag.slice(1))!
   if (isCheck) return console.log(`ok: CHANGELOG.md has ${tag.slice(1)}`)
   const repo = process.env.GITHUB_REPOSITORY
   if (!repo) throw new Error('Set GITHUB_REPOSITORY, such as raven-clown/wayux')
