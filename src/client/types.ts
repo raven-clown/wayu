@@ -6,7 +6,7 @@ export type ClientCode = 'network' | 'bad_response'
 
 export type Result<T, Code extends string> =
   | { data: T; error: null; status: number; headers: Headers }
-  | { data: null; error: Problem<Code>; status: number; headers: Headers | null }
+  | { data: null; error: Problem<Code>; status: number; headers: Headers }
 
 export interface CallOptions {
   headers?: Record<string, string>

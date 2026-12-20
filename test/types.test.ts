@@ -61,14 +61,15 @@ const api = createClient<typeof app>('http://x')
 
 export async function client() {
   const a = await api['GET /users/:id']({ params: { id: 1 }, query: { tag: ['a'] } })
-  if (a.error)
+  if (a.error) {
+    same<Equal<typeof a.headers, Headers>>()
     same<
       Equal<
         typeof a.error.code,
         'not_found' | 'invalid_request' | 'too_large' | 'internal' | 'network' | 'bad_response'
       >
     >()
-  else same<Equal<typeof a.data, { id: number; name: string; nick?: string | undefined }>>()
+  } else same<Equal<typeof a.data, { id: number; name: string; nick?: string | undefined }>>()
   const b = await api['POST /v1/users']({ body: { name: 'a', email: 'b' } })
   if (b.error) {
     if (b.error.code === 'forbidden' || b.error.code === 'unauthorized') return

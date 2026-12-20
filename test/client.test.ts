@@ -46,10 +46,10 @@ test('client, over a real server, and a closed stream stops the handler', async 
   } finally {
     await server.close()
   }
-  assert.equal(
-    (await createClient<typeof app>('http://127.0.0.1:1')['GET /v1']()).error?.code,
-    'network',
-  )
+  const failed = await createClient<typeof app>('http://127.0.0.1:1')['GET /v1']()
+  assert.equal(failed.error?.code, 'network')
+  assert.ok(failed.headers instanceof Headers)
+  assert.deepEqual([...failed.headers.entries()], [])
 })
 
 test('client: timeout and retries, never for POST', async () => {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Client results always include a `Headers` instance (empty after a network error) instead of `Headers | null`.
+
 ## 0.1.1
 
 The same code as 0.1.0. Only the way it is published changes.
