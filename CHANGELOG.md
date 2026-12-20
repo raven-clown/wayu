@@ -2,18 +2,18 @@
 
 ## Unreleased
 
-### Note
+## 0.1.1
 
-- The package is named `wayux` on npm, because npm does not allow `wayu`. Import from `wayux`, `wayux/client`, `wayux/redis` and `wayux/node`.
+The same code as 0.1.0. Only the way it is published changes.
 
-### Security
+### Changed
 
-- The client refuses a path param that is `.` or `..`. Before, `{ name: '..' }` sent the request to another route.
-- The `/docs` page loads `@scalar/api-reference` 1.89.0 with an integrity hash, and sends a Content-Security-Policy. The page may only call its own origin and the `servers` in the docs options.
+- CI builds and publishes the package on GitHub, so npm shows where the package came from (provenance).
+- The GitHub release has the package file and its SHA-256 checksum.
 
 ## 0.1.0
 
-The first release.
+The first release. On npm the package is `wayux`, because npm does not allow the name `wayu`. Import from `wayux`, `wayux/client`, `wayux/redis` and `wayux/node`.
 
 ### Added
 
@@ -29,3 +29,5 @@ The first release.
 - On Node, Bun and Deno: a private admin port with `/livez`, `/readyz` and Prometheus `/metrics`, and graceful shutdown on SIGTERM.
 - W3C trace context across calls and events.
 - CORS, a 1 MB body limit by default, and a plain 500 for unexpected errors.
+- The client refuses a path param that is `.` or `..`, so `{ name: '..' }` cannot reach another route.
+- The `/docs` page loads `@scalar/api-reference` 1.89.0 with an integrity hash. Wayu serves the page with a Content-Security-Policy. The page may only call its own origin and the `servers` in the docs options.
