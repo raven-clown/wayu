@@ -1,0 +1,20 @@
+# Squash merges use the pull request title as the commit message, so it follows the commit style.
+name: PR title
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+permissions: {}
+jobs:
+  pr-title:
+    name: pr title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: { TITLE: "${{ github.event.pull_request.title }}" }
+    steps:
+      - run: |
+          pattern='^(feat|fix|perf|refactor|docs|test|ci|build|chore|plan|revert|[A-Z][0-9]*-[0-9]+)(\([a-z0-9-]+\))?!?: [a-z0-9`]'
+          if ! printf '%s' "$TITLE" | grep -Eq "$pattern"; then
+            echo "The title must look like 'fix: keep cors headers on errors' or 'S-2: drop the response init'."
+            echo "Types: feat fix perf refactor docs test ci build chore plan revert, or a task id from PLAN.md."
+            exit 1
+          fi

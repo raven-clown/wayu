@@ -5,8 +5,10 @@ updates:
     schedule: { interval: weekly }
     groups: { tools: { patterns: ["*"] } }
     labels: [dependencies]
+    commit-message: { prefix: chore, include: scope }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
     groups: { actions: { patterns: ["*"] } }
     labels: [dependencies]
+    commit-message: { prefix: chore, include: scope }

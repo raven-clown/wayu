@@ -16,7 +16,8 @@ On Windows, use WSL for the tests that kill processes.
 2. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), about 5 minutes.
 3. Write a test that fails. Make it pass.
 4. Run `npm run format`, then `npm run verify`.
-5. Open a pull request. Say what changes for a user. You get a first answer within 2 days.
+5. If a user can notice the change, add one line to `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), under `Added`, `Changed`, `Fixed` or `Security`. The release notes are made from these lines, with your name and pull request.
+6. Open a pull request. Give it a title like `fix: keep cors headers on errors`. The title becomes the commit message. Say what changes for a user. You get a first answer within 2 days.
 
 Questions are welcome in any English. Nobody minds mistakes.
 

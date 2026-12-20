@@ -12,7 +12,11 @@
     "allow_auto_merge": true,
     "delete_branch_on_merge": true,
     "squash_merge_commit_title": "PR_TITLE",
-    "squash_merge_commit_message": "PR_BODY"
+    "squash_merge_commit_message": "PR_BODY",
+    "security_and_analysis": {
+      "secret_scanning": { "status": "enabled" },
+      "secret_scanning_push_protection": { "status": "enabled" }
+    }
   },
   "topics": [
     "typescript",
@@ -36,6 +40,7 @@
     "zero-dependencies"
   ],
   "privateVulnerabilityReporting": true,
+  "dependabotSecurityUpdates": true,
   "labels": [
     {
       "name": "bug",
@@ -123,6 +128,18 @@
             "required_status_checks": [
               {
                 "context": "ci-ok",
+                "integration_id": 15368
+              },
+              {
+                "context": "pr title",
+                "integration_id": 15368
+              },
+              {
+                "context": "codeql",
+                "integration_id": 15368
+              },
+              {
+                "context": "dependency review",
                 "integration_id": 15368
               }
             ]

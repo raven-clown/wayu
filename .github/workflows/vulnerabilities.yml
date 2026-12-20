@@ -1,0 +1,45 @@
+# Finds known vulnerabilities (CVEs and GHSAs) in the packages we install.
+# Dependency review and OSV-Scanner check each pull request for new ones. On main and every day,
+# npm audit fails while any is open, and OSV-Scanner lists them all under Security.
+name: Vulnerabilities
+on:
+  pull_request:
+  push: { branches: [main] }
+  schedule: [{ cron: "41 2 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  dependency-review:
+    name: dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Write is only for the comment that explains a failure.
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with: { fail-on-severity: moderate, comment-summary-in-pr: on-failure }
+  npm-audit:
+    name: npm audit
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - run: npm audit --audit-level=moderate
+      # Checks that every installed package was signed by the npm registry.
+      - run: npm ci --ignore-scripts
+      - run: npm audit signatures
+  osv-scan:
+    if: github.event_name != 'pull_request'
+    permissions: { actions: read, contents: read, security-events: write }
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+  osv-scan-pr:
+    if: github.event_name == 'pull_request'
+    permissions: { actions: read, contents: read, security-events: write }
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0

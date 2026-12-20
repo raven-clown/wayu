@@ -3,6 +3,8 @@
 [![CI](https://github.com/raven-clown/wayux/actions/workflows/ci.yml/badge.svg)](https://github.com/raven-clown/wayux/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/wayux)](https://www.npmjs.com/package/wayux)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/raven-clown/wayux/badge)](https://scorecard.dev/viewer/?uri=github.com/raven-clown/wayux)
+[![CodeQL](https://github.com/raven-clown/wayux/actions/workflows/codeql.yml/badge.svg)](https://github.com/raven-clown/wayux/actions/workflows/codeql.yml)
 
 A TypeScript backend framework where every route stands on its own. Write one codebase, then run it as a monolith, a modular monolith or microservices.
 

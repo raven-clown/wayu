@@ -20,6 +20,11 @@ console.log(`ok: ${settings.topics.length} topics`)
 const isReportingOn = settings.privateVulnerabilityReporting === true
 await api(isReportingOn ? 'PUT' : 'DELETE', '/private-vulnerability-reporting')
 console.log(`ok: private vulnerability reporting ${isReportingOn ? 'on' : 'off'}`)
+// Alerts must be on before Dependabot can open pull requests that fix them.
+const isDependabotOn = settings.dependabotSecurityUpdates === true
+await api(isDependabotOn ? 'PUT' : 'DELETE', '/vulnerability-alerts')
+await api(isDependabotOn ? 'PUT' : 'DELETE', '/automated-security-fixes')
+console.log(`ok: dependabot alerts and security updates ${isDependabotOn ? 'on' : 'off'}`)
 await applyLabels(settings.labels)
 await applyRulesets(settings.rulesets)
 for (const environment of settings.environments) await applyEnvironment(environment)

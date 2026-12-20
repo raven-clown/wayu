@@ -1,0 +1,38 @@
+# Thanks people for their first issue or pull request.
+name: Welcome
+on:
+  issues: { types: [opened] }
+  pull_request_target: { types: [opened] }
+permissions: {}
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association || github.event.pull_request.author_association)
+    # Runs no code from the pull request. It only reads the issue list and writes one comment.
+    permissions: { issues: write, pull-requests: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      AUTHOR: ${{ github.event.issue.user.login || github.event.pull_request.user.login }}
+      NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+      IS_PR: ${{ github.event_name == 'pull_request_target' }}
+      ISSUE_MESSAGE: |
+        Thanks for your first issue here. Someone will answer soon.
+        If you want to build something yourself, the [good first issues](https://github.com/${{ github.repository }}/labels/good%20first%20issue) are a good place to start. A star on the repository helps other people find it.
+      PR_MESSAGE: |
+        Thanks for your first pull request here. Checks from forks wait until a maintainer approves them, so they may wait a little. That is normal.
+        [CONTRIBUTING.md](https://github.com/${{ github.repository }}/blob/main/CONTRIBUTING.md) has the checklist. A star on the repository helps other people find it.
+    steps:
+      - shell: bash
+        run: |
+          earlier=$(gh api --paginate "repos/$REPO/issues?state=all&creator=$AUTHOR&per_page=100" \
+            --jq ".[] | select((.pull_request != null) == $IS_PR) | select(.number < $NUMBER) | .number" | wc -l)
+          if [ "$earlier" -ne 0 ]; then
+            echo "not a first contribution"
+            exit 0
+          fi
+          if [ "$IS_PR" = "true" ]; then msg=$PR_MESSAGE; else msg=$ISSUE_MESSAGE; fi
+          gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$msg" >/dev/null
