@@ -39,3 +39,18 @@ test('the docs page runs only the pinned reference script', async () => {
   const withServers = (await http(app, '/docs')).headers.get('content-security-policy')
   assert.match(withServers!, /connect-src 'self' https:\/\/api\.example\.com;/)
 })
+
+test('a deprecated route is marked deprecated in openapi and still works', async () => {
+  const app = createApp({
+    routes: [
+      route.get('/v1/users', { deprecated: true }, () => [{ id: 1 }]),
+      route.get('/v2/users', {}, () => [{ id: 2 }]),
+    ],
+  })
+  const doc = app.openapi() as any
+  assert.equal(doc.paths['/v1/users'].get.deprecated, true)
+  assert.equal('deprecated' in doc.paths['/v2/users'].get, false)
+  const response = await http(app, '/v1/users')
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), [{ id: 1 }])
+})
