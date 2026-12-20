@@ -1,4 +1,4 @@
-import { connect, defineModule, on, route, t } from 'wayujs'
+import { connect, defineModule, on, route, t } from 'wayux'
 import { billing as billingModule } from './billing.ts'
 import { bus, OrderPaid, OrderPlaced } from './events.ts'
 

@@ -1,4 +1,4 @@
-import { createApp, select, serve } from 'wayujs'
+import { createApp, select, serve } from 'wayux'
 import { billing } from './billing.ts'
 import { bus } from './events.ts'
 import { orders } from './orders.ts'

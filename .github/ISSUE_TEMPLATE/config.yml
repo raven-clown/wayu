@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Question
-    url: https://github.com/raven-clown/wayu/discussions
+    url: https://github.com/raven-clown/wayux/discussions
     about: Ask in Discussions. Issues are for bugs and feature requests.
   - name: Security problem
-    url: https://github.com/raven-clown/wayu/security/advisories/new
+    url: https://github.com/raven-clown/wayux/security/advisories/new
     about: Report it in private, not in an issue.

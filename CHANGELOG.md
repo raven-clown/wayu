@@ -4,7 +4,7 @@
 
 ### Note
 
-- The package is named `wayujs` on npm, because npm does not allow `wayu`. The name `wayu` was never published. Import from `wayujs`, `wayujs/client`, `wayujs/redis` and `wayujs/node`.
+- The package is named `wayux` on npm, because npm does not allow `wayu`. Import from `wayux`, `wayux/client`, `wayux/redis` and `wayux/node`.
 
 ### Fixed
 

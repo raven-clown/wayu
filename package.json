@@ -1,15 +1,15 @@
 {
-  "name": "wayujs",
+  "name": "wayux",
   "version": "0.1.0",
   "description": "A TypeScript backend framework where every route stands on its own: typed errors, typed client, no magic scopes.",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/raven-clown/wayu.git"
+    "url": "git+https://github.com/raven-clown/wayux.git"
   },
-  "homepage": "https://github.com/raven-clown/wayu#readme",
-  "bugs": "https://github.com/raven-clown/wayu/issues",
+  "homepage": "https://github.com/raven-clown/wayux#readme",
+  "bugs": "https://github.com/raven-clown/wayux/issues",
   "sideEffects": false,
   "files": [
     "dist"

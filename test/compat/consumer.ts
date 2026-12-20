@@ -9,9 +9,9 @@ import {
   on,
   route,
   t,
-} from 'wayujs'
-import { createClient } from 'wayujs/client'
-import { redisBroker } from 'wayujs/redis'
+} from 'wayux'
+import { createClient } from 'wayux/client'
+import { redisBroker } from 'wayux/redis'
 
 const auth = middleware({ errors: { unauthorized: 401 } }, (c) => {
   if (!c.header('authorization')) throw c.fail('unauthorized')

@@ -1,8 +1,8 @@
 // Sends one event through Redis with one version of ioredis.
 
 import { Redis } from 'ioredis'
-import { createApp, createBus, defineModule, event, on, t } from 'wayujs'
-import { redisBroker } from 'wayujs/redis'
+import { createApp, createBus, defineModule, event, on, t } from 'wayux'
+import { redisBroker } from 'wayux/redis'
 
 const Sent = event('sent', { n: t.int() })
 const prefix = `compat:${crypto.randomUUID()}:`

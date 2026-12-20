@@ -26,10 +26,10 @@ Nothing but Wayu. `dependencies` is empty and stays empty.
 
 | Optional package | For | Newest | Why this one |
 |---|---|---|---|
-| `ioredis` | `wayujs/redis` | 6.2 | Any client with `call`, `duplicate` and `disconnect` works |
-| `@platformatic/kafka` | `wayujs/kafka` (0.2) | 2.23 | Plain JavaScript, so no compiler in Alpine images. `kafkajs` has no new releases |
-| `pg` | `wayujs/postgres` (0.3) | 8.23 | The common choice. We only need `query` and `connect` |
-| `crossws` | `wayujs/ws` (0.4) | 0.4 | One API for all runtimes |
+| `ioredis` | `wayux/redis` | 6.2 | Any client with `call`, `duplicate` and `disconnect` works |
+| `@platformatic/kafka` | `wayux/kafka` (0.2) | 2.23 | Plain JavaScript, so no compiler in Alpine images. `kafkajs` has no new releases |
+| `pg` | `wayux/postgres` (0.3) | 8.23 | The common choice. We only need `query` and `connect` |
+| `crossws` | `wayux/ws` (0.4) | 0.4 | One API for all runtimes |
 | `zod`, `valibot`, `arktype` | instead of `t` | 4.6, 1.6, 3.0 | They all speak Standard Schema |
 
 ## What contributors use

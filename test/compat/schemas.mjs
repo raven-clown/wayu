@@ -1,6 +1,6 @@
 // Uses one schema library through Standard Schema: node schemas.mjs zod
 import assert from 'node:assert/strict'
-import { createApp, route } from 'wayujs'
+import { createApp, route } from 'wayux'
 
 const name = process.argv[2]
 const library = await import(name)

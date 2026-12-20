@@ -22,7 +22,7 @@ src/
   client/         the typed client, also used in browsers
   runtime/        serve, probes, metrics, the Node adapter
   brokers/        adapters for message systems, one entry point each
-  extras/         optional middleware with its own entry point, such as wayujs/jwt (from 0.4)
+  extras/         optional middleware with its own entry point, such as wayux/jwt (from 0.4)
 test/
   *.test.ts       one file per topic, through the public API
   types.test.ts   what must compile and what must not
@@ -57,13 +57,13 @@ base <- schema <- http <- events <- app <- client <- runtime
 
 | Import | Runs on | Needs |
 |---|---|---|
-| `wayujs` | Node, Bun, Deno, Workers | nothing |
-| `wayujs/client` | the same, and browsers | nothing |
-| `wayujs/node` | Node | nothing |
-| `wayujs/redis` | Node, Bun, Deno | `ioredis` |
-| `wayujs/kafka` (0.2) | Node | `@platformatic/kafka` |
-| `wayujs/postgres` (0.3) | Node, Bun, Deno | `pg` |
-| `wayujs/ws`, `wayujs/jwt` (0.4) | see [VERSIONS.md](VERSIONS.md) | `crossws`, nothing |
+| `wayux` | Node, Bun, Deno, Workers | nothing |
+| `wayux/client` | the same, and browsers | nothing |
+| `wayux/node` | Node | nothing |
+| `wayux/redis` | Node, Bun, Deno | `ioredis` |
+| `wayux/kafka` (0.2) | Node | `@platformatic/kafka` |
+| `wayux/postgres` (0.3) | Node, Bun, Deno | `pg` |
+| `wayux/ws`, `wayux/jwt` (0.4) | see [VERSIONS.md](VERSIONS.md) | `crossws`, nothing |
 
 ## Words
 
