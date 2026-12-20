@@ -52,12 +52,13 @@ export function openapi(
 }
 
 function operation(route: AnyRoute) {
-  const { summary, description, tags, body } = route.options
+  const { summary, description, tags, deprecated, body } = route.options
   const parameters = [...pathParameters(route), ...queryParameters(route)]
   return {
     ...(summary && { summary }),
     ...(description && { description }),
     ...(tags && { tags: [...tags] }),
+    ...(deprecated && { deprecated: true }),
     ...(parameters.length && { parameters }),
     ...(body && {
       requestBody: {
