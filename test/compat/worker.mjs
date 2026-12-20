@@ -7,7 +7,7 @@ import { createServer } from 'node:net'
 import { join, relative, resolve } from 'node:path'
 
 const WORKER = `
-import { createApp, route, t } from 'wayu'
+import { createApp, route, t } from 'wayujs'
 const app = createApp({
   routes: [
     route.post('/add', { body: { n: t.int() }, returns: { n: t.int() } }, (c) => ({ n: c.body.n, secret: 1 })),
@@ -54,13 +54,13 @@ try {
   workerd.kill()
 }
 
-/** Lists the worker and the package files. The entry is named `wayu`, as users import it. */
+/** Lists the worker and the package files. The entry is named `wayujs`, as users import it. */
 function toConfig(port, date) {
-  const dist = resolve('node_modules', 'wayu', 'dist')
+  const dist = resolve('node_modules', 'wayujs', 'dist')
   const modules = ['(name = "worker.js", esModule = embed "worker.js")']
   for (const file of readdirSync(dist, { recursive: true })) {
     if (!file.endsWith('.js')) continue
-    const name = file === 'index.js' ? 'wayu' : file.replaceAll('\\', '/')
+    const name = file === 'index.js' ? 'wayujs' : file.replaceAll('\\', '/')
     const path = relative('.', join(dist, file)).replaceAll('\\', '/')
     modules.push(`(name = "${name}", esModule = embed "${path}")`)
   }

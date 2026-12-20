@@ -1,4 +1,4 @@
-import { defineModule, on, route, t } from 'wayu'
+import { defineModule, on, route, t } from 'wayujs'
 import { bus, OrderPaid, OrderPlaced } from './events.ts'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

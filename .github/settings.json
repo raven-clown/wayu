@@ -1,7 +1,7 @@
 {
   "repository": {
     "description": "TypeScript backend framework. Start as a monolith, split into microservices without rewriting. Typed routes, errors and client, events on Redis Streams, OpenAPI. Node, Bun, Deno and Workers. No dependencies.",
-    "homepage": "https://www.npmjs.com/package/wayu",
+    "homepage": "https://www.npmjs.com/package/wayujs",
     "has_issues": true,
     "has_discussions": true,
     "has_projects": false,

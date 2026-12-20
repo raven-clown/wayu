@@ -4,6 +4,6 @@
   "type": "module",
   "dependencies": {
     "ioredis": "^6.2.0",
-    "wayu": "^0.1.0"
+    "wayujs": "^0.1.0"
   }
 }

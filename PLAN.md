@@ -14,7 +14,7 @@ Take the first open task, finish it in one commit, tick it, and repeat.
 | Speed rivals | Fastify, Elysia and Hono, on Node and Bun | The fastest well-known servers. We do the same checks as they do |
 | Easy before fast | Speed never makes the code users write longer or harder. Defaults are fast | People choose what they can learn in 10 minutes. Speed work stays inside Wayu |
 | Main rivals | Encore and NestJS | Encore can split services too, but with its own tools. Wayu is only an npm package |
-| Packages | One package with separate entry points, such as `wayu/kafka` | One person can look after it |
+| Packages | One package with separate entry points, such as `wayujs/kafka` | One person can look after it |
 | Kafka client | `@platformatic/kafka`, with `@confluentinc/kafka-javascript` as plan B | Plain JavaScript, no compiler in Alpine images, still maintained |
 | WebSockets | `crossws` as an optional peer | One API for all runtimes |
 | Outbox | PostgreSQL only at first | One that works well is better than three |

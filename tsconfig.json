@@ -15,9 +15,9 @@
     "noEmit": true,
     "types": ["node"],
     "paths": {
-      "wayu": ["./src/index.ts"],
-      "wayu/client": ["./src/client/client.ts"],
-      "wayu/redis": ["./src/brokers/redis.ts"]
+      "wayujs": ["./src/index.ts"],
+      "wayujs/client": ["./src/client/client.ts"],
+      "wayujs/redis": ["./src/brokers/redis.ts"]
     }
   },
   "include": ["src", "test", "examples"],

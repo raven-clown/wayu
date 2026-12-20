@@ -1,5 +1,5 @@
 {
-  "name": "wayu",
+  "name": "wayujs",
   "version": "0.1.0",
   "description": "A TypeScript backend framework where every route stands on its own: typed errors, typed client, no magic scopes.",
   "type": "module",

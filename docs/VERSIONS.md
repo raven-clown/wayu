@@ -19,7 +19,7 @@ Every row is tested with the package as users install it: `npm run compat`.
 
 Last run: 20 December 2026. The Redis range comes from the commands we use. That run used Redis 7.0, and CI covers the others.
 
-Two parts need newer versions: `wayu/kafka` will need Node 22.22, because its client does. It checks the version when it starts and says what to upgrade. Contributors need Node 22.18, and 22.22 once `wayu/kafka` is in the repository.
+Two parts need newer versions: `wayujs/kafka` will need Node 22.22, because its client does. It checks the version when it starts and says what to upgrade. Contributors need Node 22.18, and 22.22 once `wayujs/kafka` is in the repository.
 
 ### How long we keep an old version
 
@@ -41,7 +41,7 @@ Two parts need newer versions: `wayu/kafka` will need Node 22.22, because its cl
 | Minor before 1.0 | 0.**3**.0 | Features, and breaking changes with upgrade notes |
 | Minor after 1.0 | 1.**3**.0 | Features only |
 | Major | **2**.0.0 | Breaking changes that 1.x warned about |
-| Beta | 0.2.0-**beta.1** | Anything. Install with `npm i wayu@next` |
+| Beta | 0.2.0-**beta.1** | Anything. Install with `npm i wayujs@next` |
 | Candidate | 1.0.0-**rc.1** | Fixes only |
 
 npm tags: `latest` is for everyone, `next` is for betas and candidates. Only the newest minor gets fixes before 1.0. After 1.0 the last minor of the previous major gets security fixes for 12 months.
@@ -54,7 +54,7 @@ Each release does one thing that a user can notice.
 
 | Version | Contents | Ready when |
 |---|---|---|
-| 0.1.0 | Everything in the README today | A new folder with `npm i wayu` runs the first example |
+| 0.1.0 | Everything in the README today | A new folder with `npm i wayujs` runs the first example |
 | 0.1.1 | The same code, published by CI with provenance | npm shows the provenance badge |
 | 0.1.x | Fixes | |
 
@@ -65,19 +65,19 @@ Each release does one thing that a user can notice.
 | 0.2.0-beta.1 | Faster replies on every runtime, less work per request on Node and Bun, a speed check in CI | Against Fastify, Elysia and Hono, no rival is more than 5% ahead in any column of the README benchmark, on Node and Bun. If one still is, it ships anyway and the README shows it |
 | 0.2.0-beta.2 | `status` and `redirect`, typed cookies, file uploads with `t.file`, `group` with middleware, `bearer` | Each one has a test for the types users see, and a sample in the README |
 | 0.2.0-beta.3 | New `Broker` interface with `id`, `key`, `tx` and `start`. Redis and memory use it | The broker contract passes |
-| 0.2.0-beta.4 | `wayu/kafka`: publish, consume, order by key | The contract passes on Kafka |
+| 0.2.0-beta.4 | `wayujs/kafka`: publish, consume, order by key | The contract passes on Kafka |
 | 0.2.0-beta.5 | Rebalance and shutdown | None of 10,000 events is lost when consumers are killed, 5 runs in a row. Duplicates are allowed |
 | 0.2.0 | Docs | |
 
 **Breaks:** people who wrote their own broker. `publish` gets a third argument. A middleware that returns `cookies` or `cookie` no longer compiles, and fails each request with a 500, because the context now uses those names.
 
-0.2 does three things: speed, ease of use and Kafka. Speed and ease of use come first, so they can be tried with `npm i wayu@next` before Kafka is done.
+0.2 does three things: speed, ease of use and Kafka. Speed and ease of use come first, so they can be tried with `npm i wayujs@next` before Kafka is done.
 
 ### 0.3: no lost events (March 2027)
 
 | Version | Contents | Ready when |
 |---|---|---|
-| 0.3.0-beta.1 | `wayu/postgres`: `transaction` and `outbox` | A rollback sends nothing, and an outage loses nothing |
+| 0.3.0-beta.1 | `wayujs/postgres`: `transaction` and `outbox` | A rollback sends nothing, and an outage loses nothing |
 | 0.3.0-beta.2 | `once`, cleanup, outbox metrics | 20 calls at the same time do the work once |
 | 0.3.0 | The shop example on PostgreSQL, docs | 100 random `kill -9` and each order is charged once, even when its event arrives twice |
 
@@ -87,7 +87,7 @@ Each release does one thing that a user can notice.
 |---|---|---|
 | 0.4.0-beta.1 | Correct `c.ip` everywhere, WebSockets on the server | Works on Node, Bun and Deno |
 | 0.4.0-beta.2 | WebSockets in the client | Wrong message types do not compile |
-| 0.4.0-beta.3 | `wayu/jwt`, rate limits, a limit for running requests | The list of forged tokens is refused |
+| 0.4.0-beta.3 | `wayujs/jwt`, rate limits, a limit for running requests | The list of forged tokens is refused |
 | 0.4.0 | Docs | |
 
 **Breaks:** `c.ip` is the socket address unless `trustProxy` is set.

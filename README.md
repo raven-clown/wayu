@@ -1,13 +1,17 @@
 # Wayu
 
 [![CI](https://github.com/raven-clown/wayu/actions/workflows/ci.yml/badge.svg)](https://github.com/raven-clown/wayu/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/wayu)](https://www.npmjs.com/package/wayu)
+[![npm](https://img.shields.io/npm/v/wayujs)](https://www.npmjs.com/package/wayujs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 A TypeScript backend framework where every route stands on its own. Write one codebase, then run it as a monolith, a modular monolith or microservices.
 
+```sh
+npm i wayujs
+```
+
 ```ts
-import { createApp, middleware, route, serve, t } from 'wayu'
+import { createApp, middleware, route, serve, t } from 'wayujs'
 
 const auth = middleware({ errors: { unauthorized: 401 } }, (c) => {
   if (c.header('authorization') !== 'Bearer demo') throw c.fail('unauthorized')
@@ -32,7 +36,7 @@ await serve(app, { port: 3000 })
 ```
 
 ```ts
-import { createClient } from 'wayu/client'
+import { createClient } from 'wayujs/client'
 import type { app } from './server.ts'
 
 const headers = { authorization: 'Bearer demo' }

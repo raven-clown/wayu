@@ -1,4 +1,4 @@
-import { createApp, route, serve, t } from 'wayu'
+import { createApp, route, serve, t } from 'wayujs'
 const User = t.object({ id: t.int(), name: t.string() })
 const app = createApp({ routes: [
   route.get('/', () => 'hi'),

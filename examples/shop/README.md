@@ -10,7 +10,7 @@ node main.ts                      # everything in one process, events in memory
 
 Node 22.18 or newer runs the `.ts` files as they are. On Node 22.6 to 22.17, add `--experimental-strip-types`.
 
-Until `wayu` is on npm, use the copy in this repository: run `npm run build && npm link` in the root, then `npm link wayu` here.
+Until `wayujs` is on npm, use the copy in this repository: run `npm run build && npm link` in the root, then `npm link wayujs` here.
 
 ```sh
 curl -X POST localhost:3000/orders -H 'content-type: application/json' -d '{"customer":"mali","total":500}'

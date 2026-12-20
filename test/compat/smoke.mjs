@@ -1,7 +1,17 @@
 // Runs the published package on one runtime: HTTP, validation, streams, events, shutdown.
 import assert from 'node:assert/strict'
-import { createApp, createBus, defineModule, event, memoryBroker, on, route, serve, t } from 'wayu'
-import { createClient } from 'wayu/client'
+import {
+  createApp,
+  createBus,
+  defineModule,
+  event,
+  memoryBroker,
+  on,
+  route,
+  serve,
+  t,
+} from 'wayujs'
+import { createClient } from 'wayujs/client'
 
 const Added = event('added', { n: t.int() })
 const bus = createBus(memoryBroker())
