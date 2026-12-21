@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { beforeEach, test } from 'node:test'
 import * as fc from 'fast-check'
 import { createApp, route, t } from '../src/index.ts'
 import { http, json } from './support/http.ts'
 
 // Random input finds the cases nobody writes by hand. A 500 means a bug, so onError fails the test.
 // FUZZ_RUNS raises the number of cases: the weekly Fuzz workflow uses many more.
+// The seed is new each run. A failure prints its seed and path, so the case can be replayed.
 fc.configureGlobal({ numRuns: Number(process.env.FUZZ_RUNS) || 100 })
 const unexpected: unknown[] = []
+beforeEach(() => {
+  unexpected.length = 0
+})
 const app = createApp({
   onError: (error: unknown) => void unexpected.push(error),
   routes: [
@@ -41,10 +45,14 @@ test('fuzz: any encoded text comes back as the same path param', async () => {
 })
 
 test('fuzz: any path, even with broken percent signs, never fails the server', async () => {
-  const part = fc.stringMatching(/^[a-z0-9%.~_-]{0,8}$/)
-  const path = fc.array(fc.oneof(part, fc.constantFrom('p', 'a', 'b', 'files', 'q')), {
-    maxLength: 5,
-  })
+  const broken = fc.constantFrom('%', '%z', '%zz', '%c3', '%e0%80', '%ff', '%%')
+  const part = fc.oneof(fc.stringMatching(/^[a-z0-9%.~_-]{0,8}$/), broken)
+  const path = fc.oneof(
+    fc.tuple(fc.constant('p'), part),
+    fc.tuple(fc.constant('a'), part, fc.constant('b'), part),
+    fc.tuple(fc.constant('files'), part, part),
+    fc.array(fc.oneof(part, fc.constantFrom('p', 'a', 'b', 'files', 'q')), { maxLength: 5 }),
+  )
   await fc.assert(
     fc.asyncProperty(path, async (parts) => {
       ok((await http(app, `/${parts.join('/')}`)).status)
@@ -54,7 +62,10 @@ test('fuzz: any path, even with broken percent signs, never fails the server', a
 })
 
 test('fuzz: any query string gives 200 or 422, never a crash', async () => {
-  const pair = fc.tuple(fc.constantFrom('page', 'tag', 'x', ''), fc.string({ maxLength: 6 }))
+  const pair = fc.tuple(
+    fc.constantFrom('page', 'tag', 'x', ''),
+    fc.string({ unit: 'grapheme', maxLength: 6 }),
+  )
   await fc.assert(
     fc.asyncProperty(fc.array(pair, { maxLength: 6 }), async (pairs) => {
       const search = new URLSearchParams(pairs).toString()
