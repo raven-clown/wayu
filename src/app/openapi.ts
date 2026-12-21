@@ -36,17 +36,19 @@ export function openapi(
   info: OpenApiInfo = { title: 'API', version: '0.0.0' },
 ): Record<string, unknown> {
   const { servers, ...about } = info
-  const paths: Record<string, Record<string, unknown>> = {}
+  // A Map, so a path such as /__proto__ cannot reach Object.prototype.
+  const paths = new Map<string, Map<string, unknown>>()
   for (const route of routes) {
-    const path = route.path.replace(/:([^/]+)/g, '{$1}').replace('*', '{rest}')
-    paths[path] ??= {}
-    paths[path][route.method.toLowerCase()] = operation(route)
+    const path = route.path.replace(/:([^/]+)/g, '{$1}').replace(/\*/g, '{rest}')
+    const methods = paths.get(path) ?? new Map<string, unknown>()
+    methods.set(route.method.toLowerCase(), operation(route))
+    paths.set(path, methods)
   }
   return {
     openapi: '3.1.0',
     info: about,
     ...(servers && { servers }),
-    paths,
+    paths: Object.fromEntries([...paths].map(([path, ops]) => [path, Object.fromEntries(ops)])),
     components: { schemas: { Problem: PROBLEM } },
   }
 }
