@@ -38,6 +38,18 @@ jobs:
           case "$cmd" in /take|/drop) ;; *) exit 0 ;; esac
           say() { gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$1" >/dev/null; }
           has() { grep -qxF "$LOGIN" <<<"$1"; }
+          # The Actions token may not list stargazers, but it may read what a user starred.
+          # Newest stars first, at most 10 pages. Returns 2 when GitHub fails.
+          starred() {
+            local page list
+            for page in 1 2 3 4 5 6 7 8 9 10; do
+              list=$(gh api "users/$1/starred?per_page=100&sort=created&direction=desc&page=$page" \
+                --jq '.[].full_name | ascii_downcase') || return 2
+              if grep -qxF "${REPO,,}" <<<"$list"; then return 0; fi
+              [ "$(grep -c . <<<"$list" || true)" -eq 100 ] || return 1
+            done
+            return 1
+          }
           assignees=$(gh api "repos/$REPO/issues/$NUMBER" --jq '.assignees[].login')
           mine=0
           if has "$assignees"; then mine=1; fi
@@ -56,9 +68,13 @@ jobs:
           case "$ROLE" in
             OWNER|MEMBER|COLLABORATOR) ;;
             *)
-              # The Actions token may not list stargazers, but it may read what a user starred.
-              starred=$(gh api --paginate "users/$LOGIN/starred?per_page=100" --jq '.[].full_name | ascii_downcase')
-              if ! grep -qxF "${REPO,,}" <<<"$starred"; then
+              found=0
+              starred "$LOGIN" || found=$?
+              if [ "$found" = 2 ]; then
+                say "@$LOGIN the bot could not read GitHub just now. Please comment \`/take\` again in a few minutes."
+                exit 1
+              fi
+              if [ "$found" != 0 ]; then
                 say "@$LOGIN please star the repository first, then comment \`/take\` again. Stars help other people find Wayu."
                 exit 0
               fi
@@ -98,23 +114,41 @@ jobs:
             | select(.user.type != "Bot")
             | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not)
             | "\(.number) \(.user.login) \([.labels[].name] | index("needs star") != null)"')
-          while read -r number login labeled; do
-            [ -n "$number" ] || continue
-            starred=$(gh api --paginate "users/$login/starred?per_page=100" --jq '.[].full_name | ascii_downcase')
-            star=no
-            if grep -qxF "${REPO,,}" <<<"$starred"; then star=yes; fi
-            if [ "$star" = yes ] && [ "$labeled" = true ]; then
-              gh api -X DELETE "repos/$REPO/issues/$number/labels/needs%20star" >/dev/null
-            elif [ "$star" = no ] && [ "$labeled" = false ]; then
-              gh api "repos/$REPO/issues/$number/labels" -f "labels[]=needs star" >/dev/null
+          # Same as in the issue job: newest stars first, at most 10 pages, 2 when GitHub fails.
+          starred() {
+            local page list
+            for page in 1 2 3 4 5 6 7 8 9 10; do
+              list=$(gh api "users/$1/starred?per_page=100&sort=created&direction=desc&page=$page" \
+                --jq '.[].full_name | ascii_downcase') || return 2
+              if grep -qxF "${REPO,,}" <<<"$list"; then return 0; fi
+              [ "$(grep -c . <<<"$list" || true)" -eq 100 ] || return 1
+            done
+            return 1
+          }
+          # One pull request that fails, such as a locked one, must not stop the others.
+          check() {
+            local number=$1 login=$2 labeled=$3 said found=0
+            said=$(gh api --paginate "repos/$REPO/issues/$number/comments?per_page=100" --jq ".[]
+              | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$MARK\"))) | .id") || return 1
+            # Settled: welcomed, and the author had starred. Costs no more calls.
+            if [ -n "$said" ] && [ "$labeled" = false ]; then return 0; fi
+            starred "$login" || found=$?
+            if [ "$found" = 2 ]; then return 1; fi
+            if [ "$found" = 0 ] && [ "$labeled" = true ]; then
+              gh api -X DELETE "repos/$REPO/issues/$number/labels/needs%20star" >/dev/null || return 1
+            elif [ "$found" != 0 ] && [ "$labeled" = false ]; then
+              gh api "repos/$REPO/issues/$number/labels" -f "labels[]=needs star" >/dev/null || return 1
             fi
-            said=$(gh api --paginate "repos/$REPO/issues/$number/comments?per_page=100" \
-              --jq ".[] | select(.body | contains(\"$MARK\")) | .id")
-            [ -z "$said" ] || continue
-            msg="$MARK"$'\n'"@$login thanks for the pull request. Checks from forks wait until a maintainer approves them. [CONTRIBUTING.md]($CONTRIBUTING) has the checklist."
-            if [ "$star" = no ]; then
+            [ -z "$said" ] || return 0
+            local msg="$MARK"$'\n'"@$login thanks for the pull request. [CONTRIBUTING.md]($CONTRIBUTING) has the checklist."
+            if [ "$found" != 0 ]; then
               msg+=$'\n\n'"Please star the repository. Pull requests are reviewed and merged after a star."
             fi
-            gh api "repos/$REPO/issues/$number/comments" -f body="$msg" >/dev/null
+            gh api "repos/$REPO/issues/$number/comments" -f body="$msg" >/dev/null || return 1
             echo "commented on #$number"
+          }
+          while read -r number login labeled; do
+            [ -n "$number" ] || continue
+            [ "$login" != ghost ] || continue
+            check "$number" "$login" "$labeled" || echo "::warning::skipped #$number, GitHub refused a call"
           done <<<"$prs"
