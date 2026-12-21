@@ -91,6 +91,11 @@
       "name": "hard",
       "color": "d93f0b",
       "description": "Several days. Read the plan and ask before you start"
+    },
+    {
+      "name": "needs star",
+      "color": "e4e669",
+      "description": "Reviewed and merged after the author stars the repository"
     }
   ],
   "rulesets": [
