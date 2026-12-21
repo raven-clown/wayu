@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- `openapi()` keeps a route path such as `/__proto__` as a plain key, and turns every `*` in a path into `{rest}`.
+
+### Changed
+
+- The GitHub release also has `<file>.sigstore.json`, a signed provenance that `gh attestation verify` checks.
+
 ## 0.1.1
 
 The same code as 0.1.0. Only the way it is published changes.
