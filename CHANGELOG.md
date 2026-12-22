@@ -4,11 +4,14 @@
 
 ## 0.1.3
 
-Fixes from going through all of the code. Nothing to change in your app, unless it has requests that run longer than 20 seconds: set a higher `grace` for those.
+Fixes from going through all of the code. Most apps need no change. Two kinds may:
+
+- Requests or streams that run longer than 20 seconds are cut when the server closes. Set a higher `grace` for those.
+- TypeScript now checks a param in a `group` prefix. Send it as a string, and remove a `@ts-expect-error` you added for it.
 
 ### Fixed
 
-- Closing the server ends when a client keeps a stream or a request open. After `grace` (20 seconds) the rest is cut, and modules and consumers stop. That is true for `close()` too. The app used to wait forever, or exit with 1 on SIGTERM without stopping them. Deno and Bun before 1.4 cannot cut a connection, so there the app only stops waiting.
+- Closing the server ends when a client keeps a stream or a request open. After `grace` (20 seconds) the rest is cut, and modules and consumers stop. That is true for `close()` too. The app used to wait forever, or exit with 1 on SIGTERM without stopping them. On SIGTERM, modules get 3 more seconds to stop. Deno and Bun before 1.4 cannot cut a connection, so there the app only stops waiting.
 - Bun: a handler or a stream may be quiet for 255 seconds, the most Bun allows. The connection used to drop after 10.
 - Client types: a param in a `group` prefix, such as `group('/t/:tenant', ...)`, is part of `params`. The call without it compiled and always failed.
 - Client: a header of one call replaces a shared header that is written in another letter case. Both were sent, joined by a comma.
@@ -17,7 +20,7 @@ Fixes from going through all of the code. Nothing to change in your app, unless 
 - Events: every retry gets the event as it was published, without the changes of the try before.
 - `memoryBroker`: when two apps share it, stopping one no longer takes the events away from the other.
 - `redisBroker`: a `takeover` below 2,000 that is an odd number works. No event was handled before.
-- A field or a path param may be called `constructor` or `toString`. A body without the field was refused, and so was every path with such a param that is not in `params`.
+- A field or a path param may be called `constructor` or `toString`. A body without the optional field was refused, and so was every path with such a param that is not in `params`.
 - OpenAPI leaves out a `pattern` with flags such as `i`, because the document cannot say them. The server still checks it.
 - A module called `bus` counts for readiness next to the real bus.
 - `serve`: `url` works for an IPv6 `hostname`, and `close()` removes the signal listeners. A SIGTERM after that ends the process as it does without Wayu.
