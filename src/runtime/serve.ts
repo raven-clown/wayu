@@ -59,7 +59,8 @@ export async function serve(app: App<any>, options: ServeOptions = {}): Promise<
     ? exitOnSignal(() => close(drain), drain + grace + TIME_TO_STOP)
     : undefined
   // An IPv6 address needs brackets in a URL.
-  const host = hostname?.includes(':') ? `[${hostname}]` : (hostname ?? 'localhost')
+  const isBare = hostname?.includes(':') && !hostname.startsWith('[')
+  const host = isBare ? `[${hostname}]` : (hostname ?? 'localhost')
   return {
     port: server.port,
     url: `http://${host}:${server.port}`,

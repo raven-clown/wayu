@@ -86,5 +86,5 @@ test('openapi leaves out a pattern whose flags it cannot say', () => {
   assert.equal(patternOf(/^abc$/i), undefined)
   assert.equal(patternOf(/^a.c$/s), undefined)
   assert.equal(patternOf(/^abc$/), '^abc$')
-  assert.equal(patternOf(/^abc$/gu), '^abc$')
+  assert.equal(patternOf(/^abc$/dgu), '^abc$')
 })

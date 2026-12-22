@@ -21,9 +21,11 @@ export function memoryBroker(): MemoryBroker {
       const queue = new Queue(concurrency, handle)
       topics.set(topic, groups.set(group, [...(groups.get(group) ?? []), queue]))
       return async () => {
+        const others = () => groups.get(group)!.filter((other) => other !== queue)
+        // Another member takes over at once. The last one also finishes what still comes in.
+        if (others().length) groups.set(group, others())
         await queue.drain()
-        const others = (groups.get(group) ?? []).filter((other) => other !== queue)
-        groups.set(group, others)
+        groups.set(group, others())
       }
     },
     ready: async () => true,

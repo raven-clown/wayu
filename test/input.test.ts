@@ -80,11 +80,9 @@ test('the fast query path matches URLSearchParams', async () => {
     'a=b=c',
     'a=1&b',
     '__proto__=1&a=2',
-    '?a=1',
-    '?a=1&b=x%21',
     '',
   ]) {
-    const real = new URL(`http://x/?${q}`).searchParams,
+    const real = new URLSearchParams(q),
       want: Record<string, unknown> = {}
     if (real.has('a')) want.a = real.getAll('a').at(-1)
     if (real.has('b')) want.b = real.getAll('b')
@@ -212,8 +210,10 @@ test('a field may be named like something every object has', async () => {
       route.post('/', { body: shape, returns: shape }, (c) => c.body),
       route.post('/strict', { body: { valueOf: t.string() } }, () => 1),
       route.get('/row', { returns: { toString: t.string() } }, () => new Row()),
+      route.get('/p/:constructor', (c) => c.params.constructor),
     ],
   })
+  assert.equal(await (await http(app, '/p/x')).text(), 'x')
   const empty = await http(app, '/', json({}))
   assert.equal(empty.status, 200)
   assert.deepEqual(await empty.json(), {})

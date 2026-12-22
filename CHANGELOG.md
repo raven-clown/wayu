@@ -8,17 +8,16 @@
 - Bun: a handler or a stream may be quiet for 255 seconds, the most Bun allows. The connection used to drop after 10.
 - Client types: a param in a `group` prefix, such as `group('/t/:tenant', ...)`, is part of `params`. The call without it compiled and always failed.
 - Client: a header of one call replaces a shared header that is written in another letter case. Both were sent, joined by a comma.
-- Client: a connection that breaks halfway through a reply gives `network`, not `bad_response` with status 200.
+- Client: a connection that breaks halfway through a good reply gives `network`, not `bad_response` with status 200.
 - `toNodeHandler` answers with a 500 and an error in `onError` when a body parser in front of it already read the body. The request used to wait forever.
 - Events: every retry gets the event as it was published, without the changes of the try before.
-- Events: `info.id` and `info.time` are always text, also when another system sent the event. Without an id it is `unknown`.
+- Events: `info.id` and `info.time` are always text, also when another system sent the event. An event without an id gets a new one each time it is delivered.
 - `memoryBroker`: when two apps share it, stopping one no longer takes the events away from the other.
 - `redisBroker`: a `takeover` below 2,000 that is an odd number works. No event was handled before.
-- A field may be called `constructor` or `toString`. A body without it was refused.
-- A query that starts with a second `?` reads the same with and without encoded characters.
+- A field or a path param may be called `constructor` or `toString`. A body without the field was refused, and so was every path.
 - OpenAPI leaves out a `pattern` with flags such as `i`, because the document cannot say them. The server still checks it.
 - A module called `bus` counts for readiness next to the real bus.
-- `serve`: `url` works for an IPv6 `hostname`, and `close()` removes the signal listeners.
+- `serve`: `url` works for an IPv6 `hostname`, and `close()` removes the signal listeners. A SIGTERM after that ends the process as it does without Wayu.
 
 ## 0.1.2
 

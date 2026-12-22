@@ -15,7 +15,7 @@ export const event = <const Name extends string, const S extends SchemaLike>(
 export interface EventInfo {
   /**
    * The same on every retry, so use it to skip work that is already done.
-   * It is `unknown` for an event that another system sent without an id.
+   * An event that another system sent without an id gets a new one each time it is delivered.
    */
   readonly id: string
   readonly name: string

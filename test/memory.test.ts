@@ -130,30 +130,59 @@ test('every try gets the event as it was published', async () => {
   await app.stop()
 })
 
-test('an event from another system always has a text id and time', async () => {
+test('a retry still runs when the event would not pass its checks any more', async () => {
+  let isExpired = false
+  const Offer = event('offer', z.object({ n: z.number().refine(() => !isExpired, 'expired') }))
+  const broker = memoryBroker()
+  const bus = createBus(broker)
+  const seen: number[] = []
+  const take = on(Offer, { backoff: 1 }, ({ n }) => {
+    isExpired = true
+    if (seen.push(n) < 3) throw new Error('later')
+  })
+  const app = createApp({ bus, modules: [defineModule('a', { consumers: [take] })] })
+  await app.start()
+  await bus.publish(Offer, { n: 1 })
+  await until(() => seen.length === 3)
+  assert.equal(broker.dead.length, 0)
+  await app.stop()
+})
+
+test('an event from another system always has an id of its own and a text time', async () => {
   const Placed = event('placed', { n: t.int() })
   const broker = memoryBroker()
-  const seen: unknown[] = []
+  const infos: { id: string; time: string }[] = []
+  const errors: string[] = []
   const app = createApp({
     bus: createBus(broker),
+    onError: (_, info) => void errors.push((info as { id: string }).id),
     modules: [
       defineModule('a', {
-        consumers: [on(Placed, ({ n }, { id, time }) => void seen.push([n, id, time]))],
+        consumers: [on(Placed, { concurrency: 1 }, (_, info) => void infos.push(info))],
       }),
     ],
   })
   await app.start()
-  const heads = [{}, { id: 7, time: { x: 1 } }, { id: null }, { id: 'x', time: 'now' }]
+  const at = '2026-12-24T10:00:00.000Z'
+  const heads = [
+    { id: 'x', time: 'now' },
+    { id: 7, time: Date.parse(at) },
+    { id: null, time: { x: 1 } },
+    { time: 1e300 },
+  ]
   for (const [n, head] of heads.entries())
     await broker.publish('placed', JSON.stringify({ ...head, data: { n } }))
-  await until(() => seen.length === 4)
-  assert.deepEqual(seen, [
-    [0, 'unknown', ''],
-    [1, '7', ''],
-    [2, 'unknown', ''],
-    [3, 'x', 'now'],
-  ])
-  assert.equal(broker.dead.length, 0)
+  await broker.publish('placed', '{"data":{}}')
+  await until(() => infos.length === 4 && errors.length === 1)
+  assert.deepEqual(
+    infos.map((info) => info.time),
+    ['now', at, '', ''],
+  )
+  const [first, second, third, fourth] = infos.map((info) => info.id)
+  assert.deepEqual([first, second], ['x', '7'])
+  assert.match(`${third} ${fourth}`, /^[\da-f-]{36} [\da-f-]{36}$/)
+  assert.notEqual(third, fourth)
+  assert.deepEqual(errors, ['unknown'])
   await app.stop()
 })
 
@@ -180,4 +209,41 @@ test('stopping one copy of a module leaves the events to the other', async () =>
     assert.equal(seen[1], first === 0 ? 'two2' : 'one2')
     await apps[1 - first]!.stop()
   }
+})
+
+test('while one copy of a module finishes its work, the other gets the new events', async () => {
+  const Moved = event('moved', { id: t.int() })
+  const broker = memoryBroker()
+  const seen: string[] = []
+  let finish = () => {}
+  const slow = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const [old, next] = ['old', 'next'].map((who) =>
+    createApp({
+      bus: createBus(broker),
+      modules: [
+        defineModule('a', {
+          consumers: [
+            on(Moved, async ({ id }) => {
+              seen.push(`${who}${id}`)
+              if (id === 1) await slow
+            }),
+          ],
+        }),
+      ],
+    }),
+  )
+  await old!.start()
+  await next!.start()
+  const bus = createBus(broker)
+  await bus.publish(Moved, { id: 1 })
+  await until(() => seen.length === 1)
+  const stopped = next!.stop()
+  await bus.publish(Moved, { id: 2 })
+  await until(() => seen.length === 2)
+  assert.deepEqual(seen, ['next1', 'old2'])
+  finish()
+  await stopped
+  await old!.stop()
 })

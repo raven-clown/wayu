@@ -168,11 +168,17 @@ test('client: a header of one call replaces the shared one, in any letter case',
   const api = createClient(app, { headers: { Authorization: 'shared' } })
   assert.equal((await api['GET /']()).data, 'shared')
   assert.equal((await api['GET /']({ headers: { authorization: 'own' } })).data, 'own')
+  // Plain JavaScript often gives these when there is no token.
+  for (const none of [null, false, ''] as any[]) {
+    const { status } = await createClient(app, { headers: () => none })['GET /']({ headers: none })
+    assert.equal(status, 200)
+  }
 })
 
 test('client: a connection that breaks halfway is a network error, a broken body is not', async () => {
   const server = createServer((request, response) => {
-    response.writeHead(200, { 'content-type': 'application/json', 'content-length': '20' })
+    const status = request.url === '/failed' ? 500 : 200
+    response.writeHead(status, { 'content-type': 'application/json', 'content-length': '20' })
     if (request.url === '/broken') return void response.end('{"half":'.padEnd(20))
     response.write('{"half":')
     setTimeout(() => response.destroy(), 20)
@@ -187,6 +193,7 @@ test('client: a connection that breaks halfway is a network error, a broken body
     const broken = await api['GET /broken']()
     assert.equal(broken.error.code, 'bad_response')
     assert.equal(broken.status, 200)
+    assert.equal((await api['GET /failed']()).status, 500)
   } finally {
     server.close()
   }

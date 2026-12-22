@@ -11,7 +11,7 @@ import type { Listener } from './listener.ts'
 
 const HOST = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{0,5})?$/i
 const ALREADY_READ =
-  'The request body was already read. Use toNodeHandler before body parsers such as express.json()'
+  'Something read the request body before the route did, such as express.json() or a middleware'
 const cutShort = () => new Fail('invalid_request', 400, 'The body was cut short')
 
 // Reads Node's own objects. Building a Request for every call is far slower.

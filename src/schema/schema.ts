@@ -71,12 +71,10 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** Drops keys that are not declared. */
 export function objectSchema(shape: Shape): Schema<Record<string, unknown>> {
-  const fields = Object.entries(shape).map(([key, like]) => ({
-    key,
-    schema: toSchema(like),
-    // What every object has under this name, such as `constructor`. It does not count as sent.
-    inherited: (Object.prototype as any)[key],
-  }))
+  const fields = Object.entries(shape).map(([key, like]) => ({ key, schema: toSchema(like) }))
+  // Names such as `constructor`. What every object has there does not count as sent.
+  const inherited: any = Object.prototype
+  const mayInherit = fields.some((f) => f.key in inherited)
   const required = fields.filter((f) => !f.schema.optional).map((f) => f.key)
   const json: JsonSchema = {
     type: 'object',
@@ -86,9 +84,9 @@ export function objectSchema(shape: Shape): Schema<Record<string, unknown>> {
   return defineSchema(json, (input, v) => {
     if (!isRecord(input)) return issue(v, 'must be an object')
     const out: Record<string, unknown> = {}
-    for (const { key, schema, inherited } of fields) {
+    for (const { key, schema } of fields) {
       let value = input[key]
-      if (value === inherited) value = undefined
+      if (mayInherit && value === inherited[key]) value = undefined
       if (value === undefined && !schema.optional) {
         v.issues.push({ path: [key], message: 'is required' })
         continue

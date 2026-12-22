@@ -39,7 +39,8 @@ export function paramReader(path: string, shape: Shape = {}, name = path) {
   }
   if (!names.length) return null
 
-  const schema = toSchema(Object.fromEntries(names.map((key) => [key, shape[key] ?? text])))
+  const own = new Map(Object.entries(shape))
+  const schema = toSchema(Object.fromEntries(names.map((key) => [key, own.get(key) ?? text])))
   return (values: readonly string[]) => {
     const raw: Record<string, string> = {}
     for (let i = 0; i < names.length; i++) raw[names[i]!] = decode(values[i]!, names[i]!)
@@ -102,8 +103,7 @@ function parseQuery(search: string, lists: Lists): Pairs {
   const out: Pairs = Object.create(null)
   if (!search) return out
   if (/[%+]/.test(search)) {
-    // It drops one leading "?". Without this one, that would be part of the first key.
-    for (const [key, value] of new URLSearchParams(`?${search}`)) add(out, key, value, lists)
+    for (const [key, value] of new URLSearchParams(search)) add(out, key, value, lists)
     return out
   }
   // Nothing to decode, so plain slicing is enough and several times faster.

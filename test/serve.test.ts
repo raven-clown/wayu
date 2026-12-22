@@ -251,9 +251,11 @@ test('close waits for a slow request when the grace time has no end', async () =
 
 test('the url of a server on an IPv6 address works', async () => {
   const app = createApp({ routes: [route.get('/', () => 'ok')] })
-  const server = await serve(app, { port: 0, hostname: '::1', signals: false })
-  assert.equal(await (await fetch(server.url)).text(), 'ok')
-  await server.close()
+  for (const hostname of ['::1', '[::1]']) {
+    const server = await serve(app, { port: 0, hostname, signals: false })
+    assert.equal(await (await fetch(server.url)).text(), 'ok', hostname)
+    await server.close()
+  }
 })
 
 test('a closed server stops listening for signals', async () => {
@@ -287,7 +289,7 @@ test('a body that something else already read is an error, not a wait without en
       signal: AbortSignal.timeout(2_000),
     })
     assert.equal(response.status, 500)
-    assert.match(String(errors[0]), /already read/)
+    assert.match(String(errors[0]), /Something read the request body/)
   } finally {
     server.close()
   }

@@ -45,7 +45,7 @@ function string(options: StringOptions = {}): Schema<string> {
     ...(min && { minLength: min }),
     ...(max !== Infinity && { maxLength: max }),
     // JSON Schema has no flags. With "i" or "s" the pattern would refuse what we accept.
-    ...(pattern && /^u?$/.test(pattern.flags) && { pattern: pattern.source }),
+    ...(pattern && /^d?u?$/.test(pattern.flags) && { pattern: pattern.source }),
     ...(format && { format }),
   }
   return defineSchema(json, (value, v) => {

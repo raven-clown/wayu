@@ -48,7 +48,7 @@ async function prepareRequest(
   signal: AbortSignal,
 ): Promise<() => Request> {
   const shared = typeof options.headers === 'function' ? await options.headers() : options.headers
-  const headers = new Headers(shared)
+  const headers = new Headers({ ...shared })
   for (const [name, value] of Object.entries(input.headers ?? {})) headers.set(name, value)
   if (input.from && !headers.has('traceparent')) {
     headers.set('traceparent', nextSpan(input.from.traceparent))
@@ -107,7 +107,8 @@ async function readResult(response: Response, signal: AbortSignal): Promise<Resu
   } catch (error) {
     // The body was not bad. It never came.
     if (signal.aborted) throw signal.reason
-    if ((error as Error)?.name !== 'SyntaxError') throw error
+    // The status of a failed call still says something, so that one is kept.
+    if (ok && (error as Error)?.name !== 'SyntaxError') throw error
     return { data: null, error: problem('bad_response', status, String(error)), status, headers }
   }
 }
