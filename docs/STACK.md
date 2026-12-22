@@ -41,6 +41,7 @@ Nothing but Wayu. `dependencies` is empty and stays empty.
 | `node:test` | built in | Test runner | Vitest would add packages for features we do not use |
 | `tsc` | 7.1 | Type check and build | A bundler would hide the output from users who debug |
 | Biome | 2.6 | Format and lint | One fast tool in place of ESLint and Prettier |
+| `fast-check` | 5.0 | Random input for `test/fuzz.test.ts` | Works with `node:test` and Bun, and shrinks a failure to the smallest case |
 | Docker Compose | any | Redis, Kafka, PostgreSQL for tests | |
 | `wrk` | 4 | Load for the benchmarks | One core is enough to fill one server |
 | VitePress | 1.6 | Website in `site/` (0.5) | Has its own `package.json`, so nothing leaks into ours |

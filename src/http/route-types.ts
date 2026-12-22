@@ -24,6 +24,8 @@ export interface RouteOptions {
   readonly summary?: string
   readonly description?: string
   readonly tags?: readonly string[]
+  /** Marks the route as going away in the OpenAPI document. The route still works the same. */
+  readonly deprecated?: boolean
 }
 
 export interface Route<
