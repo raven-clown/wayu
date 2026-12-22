@@ -10,7 +10,7 @@ import { finish, problemReply } from '../http/reply.ts'
 import { flatten, type RouteItem, type RouteOf } from '../http/route.ts'
 import type { AnyRoute } from '../http/route-types.ts'
 import { Router } from '../http/router.ts'
-import { toResponse, WebSource } from '../http/web.ts'
+import { discard, toResponse, WebSource } from '../http/web.ts'
 import { createLifecycle, type Readiness } from './lifecycle.ts'
 import type { Module } from './module.ts'
 import { docRoutes, type OpenApiInfo, openapi } from './openapi.ts'
@@ -136,7 +136,7 @@ export function createApp<
 
   // A reply the runtime refuses, such as a status of 99 or a header an after hook broke.
   const unsendable = (error: unknown, source: Source, { body }: Reply): Reply => {
-    if (body instanceof ReadableStream) void body.cancel().catch(() => {})
+    if (body instanceof ReadableStream) discard(body)
     report(error, new Context(source))
     return problemReply(internalError())
   }

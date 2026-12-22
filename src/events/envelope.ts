@@ -35,18 +35,16 @@ export function seal(type: EventType, data: unknown, { id, source, parent }: Met
   return wire === undefined ? text : `${text.slice(0, -1)},"data":${wire}}`
 }
 
-/** The clean data as JSON. The consumer checks it again, so it has to read the same there. */
+/** The clean data as JSON. The consumer checks it again, so it has to pass there too. */
 function wireOf(type: EventType, data: unknown): string | undefined {
   const wire = JSON.stringify(checkEvent(type, data))
-  if (wire === undefined) return wire
-  let again: string | undefined
   try {
-    again = JSON.stringify(checkEvent(type, JSON.parse(wire)))
-  } catch {}
-  if (again === wire) return wire
-  throw new TypeError(
-    `Event "${type.name}" reads differently when it arrives. Its schema has to accept its own result as JSON and leave it as it is`,
-  )
+    checkEvent(type, wire === undefined ? undefined : JSON.parse(wire))
+  } catch (cause) {
+    const reason = `Event "${type.name}" cannot be read by its consumers, because its schema refuses its own result as JSON`
+    throw new TypeError(`${reason}: ${(cause as Error).message}`, { cause })
+  }
+  return wire
 }
 
 interface Opened {
