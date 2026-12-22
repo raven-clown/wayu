@@ -110,15 +110,20 @@ export function toSchema(like: SchemaLike): Schema<any, any> {
 const isOurs = (like: SchemaLike): like is Schema<any, any> =>
   isSchema(like) && 'run' in like && 'json' in like
 
+/** Nobody waits for the result, so its failure must not become an unhandled rejection. */
+const forget = (result: Promise<unknown>) => void result.catch(() => {})
+
 function adapt(schema: AnySchema): Schema<any, any> {
   const { vendor, validate } = schema['~standard']
   const accepts = validate(undefined)
+  if (accepts instanceof Promise) forget(accepts)
   const optional = !(accepts instanceof Promise) && !accepts.issues
   return defineSchema(
     jsonOf(schema),
     (value, v) => {
       const result = validate(value)
       if (result instanceof Promise) {
+        forget(result)
         throw new TypeError(`${vendor}: async validation belongs in the handler`)
       }
       if (!result.issues) return result.value

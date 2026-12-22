@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as v from 'valibot'
 import * as z from 'zod'
+import * as z3 from 'zod/v3'
 import { createApp, route, t } from '../src/index.ts'
 import { http, json } from './support/http.ts'
 
@@ -238,4 +239,50 @@ test('query lists work with every schema library and inside unions', async () =>
   const id = '3b241101-e2bb-4255-8caf-4136c566a962'
   assert.deepEqual(await get(`/ids?tag=${id}`), [id])
   assert.deepEqual((await get('/ids?tag=x')).issues[0].path, ['tag', 0])
+})
+
+test('a query check written for text never sees more than it can take', async () => {
+  const stray: unknown[] = []
+  const onStray = (reason: unknown) => void stray.push(reason)
+  process.on('unhandledRejection', onStray)
+  const app = createApp({
+    routes: [
+      route.get(
+        '/custom',
+        { query: { k: z.custom<string>((k) => (k as string).startsWith('user_')) } },
+        (c) => [c.query.k],
+      ),
+      route.get(
+        '/upper',
+        { query: { k: z.any().transform((k) => (k as string)?.toUpperCase()) } },
+        (c) => [c.query.k],
+      ),
+      route.get(
+        '/trim',
+        { query: { k: z3.preprocess((k) => (k as string)?.trim(), z3.string().min(2)) } },
+        (c) => [c.query.k],
+      ),
+      route.get('/coerce', { query: { k: z3.coerce.string() } }, (c) => [c.query.k]),
+      route.get('/unknown', { query: { k: t.unknown() } }, (c) => [c.query.k]),
+    ],
+  })
+  try {
+    assert.equal((await http(app, '/custom?k=x')).status, 422)
+    assert.equal((await http(app, '/trim?k=a')).status, 422)
+    const get = async (path: string) => (await http(app, path)).json()
+    assert.deepEqual(await get('/custom?k=user_1'), ['user_1'])
+    assert.deepEqual(await get('/upper?k=a&k=b'), ['B'])
+    assert.deepEqual(await get('/coerce?k=a&k=b'), ['b'])
+    assert.deepEqual(await get('/unknown?k=a&k=b'), ['b'])
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(stray, [])
+  } finally {
+    process.off('unhandledRejection', onStray)
+  }
+})
+
+test('a whole object schema works as the query', async () => {
+  const query = t.object({ tag: t.array(t.string()), n: t.int() }) as any
+  const app = createApp({ routes: [route.get('/', { query }, (c) => c.query as object)] })
+  assert.deepEqual(await (await http(app, '/?tag=a&n=1')).json(), { tag: ['a'], n: 1 })
 })

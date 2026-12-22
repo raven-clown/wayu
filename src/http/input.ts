@@ -7,7 +7,7 @@ import {
   type Validation,
   validation,
 } from '../schema/schema.ts'
-import type { SchemaLike, Shape } from '../schema/standard.ts'
+import { isSchema, type SchemaLike, type Shape } from '../schema/standard.ts'
 import type { Context } from './context.ts'
 import { Fail } from './errors.ts'
 
@@ -60,51 +60,65 @@ function decode(raw: string, key: string): string {
 // --- query ------------------------------------------------------------------
 
 export function queryReader(shape: Shape) {
-  const { properties } = toSchema(shape).json as { properties: Record<string, JsonSchema> }
+  const whole = toSchema(shape)
   const lists = new Map<string, ListKind>()
   const fields: Record<string, Schema<any, any>> = {}
-  for (const [key, like] of Object.entries(shape)) {
-    const kind = listKind(properties[key]!)
-    if (kind !== 'never') lists.set(key, kind)
-    fields[key] = kind === 'maybe' ? textOrList(toSchema(like)) : toSchema(like)
+  for (const [key, json] of Object.entries(whole.json.properties as Record<string, JsonSchema>)) {
+    const kind = listKind(json)
+    if (kind === 'always') lists.set(key, kind)
+    if (isSchema(shape)) continue
+    const field = toSchema(shape[key]!)
+    const isOpen = kind === 'mixed' || kind === 'unknown'
+    if (isOpen) lists.set(key, kind)
+    fields[key] = isOpen ? textOrList(field, kind) : field
   }
-  const schema = toSchema(fields)
+  const schema = isSchema(shape) ? whole : toSchema(fields)
   return (search: string) => check(schema, parseQuery(search, lists), 'query', true)
 }
 
-/** `maybe`: a list or one value, or a library that cannot describe its schemas. */
-type ListKind = 'always' | 'never' | 'maybe'
+/** `mixed`: a list or one value. `unknown`: the library cannot describe the schema. */
+type ListKind = 'always' | 'never' | 'mixed' | 'unknown'
 type Lists = ReadonlyMap<string, ListKind>
 
 function listKind({ anyOf, oneOf, type, ...rest }: JsonSchema): ListKind {
   const options = (anyOf ?? oneOf) as JsonSchema[] | undefined
   if (options) {
     const kinds = new Set(options.filter((option) => option.type !== 'null').map(listKind))
-    return kinds.size === 1 ? [...kinds][0]! : 'maybe'
+    if (kinds.has('unknown')) return 'unknown'
+    return kinds.size === 1 ? [...kinds][0]! : 'mixed'
   }
   if (type === 'array') return 'always'
-  if (typeof type === 'string' || 'enum' in rest || 'const' in rest) return 'never'
-  return 'maybe'
+  return typeof type === 'string' || 'enum' in rest || 'const' in rest ? 'never' : 'unknown'
 }
 
-/** Tries the value as it came, then as a list, or the last one of several. */
-function textOrList(schema: Schema<any, any>): Schema<any, any> {
+/** Reads a value that may be text or a list. What is tried first wins when both fit. */
+function textOrList(schema: Schema<any, any>, kind: ListKind): Schema<any, any> {
   const read = (value: unknown, v: Validation) => {
-    const asCame = validation(v.coerce)
-    const out = schema.run(value, asCame)
-    if (!asCame.issues.length || value === undefined) return pass(out, asCame, v)
-    const other = validation(v.coerce)
-    const again = schema.run(Array.isArray(value) ? value.at(-1) : [value], other)
+    if (value === undefined) return schema.run(value, v)
+    const [first, second] = inOrder(value, kind)
+    const one = validation(v.coerce)
+    const out = schema.run(first, one)
+    if (!one.issues.length) return out
+    const two = validation(v.coerce)
+    try {
+      const other = schema.run(second, two)
+      if (!two.issues.length) return other
+    } catch {
+      // A check written for text can throw on a list. The first answer stands.
+      two.issues = []
+    }
     // A problem inside the list says more than "must be a list".
-    const isBetter = !other.issues.length || other.issues.some(({ path }) => path.length)
-    return isBetter ? pass(again, other, v) : pass(out, asCame, v)
+    const isInside = two.issues.some(({ path }) => path.length)
+    v.issues.push(...(isInside ? two : one).issues)
   }
   return defineSchema(schema.json, read, schema.optional)
 }
 
-function pass(out: unknown, from: Validation, to: Validation) {
-  to.issues.push(...from.issues)
-  return out
+function inOrder(value: unknown, kind: ListKind): [unknown, unknown] {
+  if (!Array.isArray(value)) return [value, [value]]
+  const last = value.at(-1)
+  // Without a description, the last one wins, as it does for any other repeated key.
+  return kind === 'mixed' ? [value, last] : [last, value]
 }
 
 type Pairs = Record<string, unknown>
@@ -175,7 +189,7 @@ async function parseForm(bytes: Uint8Array, contentType: string): Promise<Pairs>
   const headers = { 'content-type': contentType }
   const form = await new Response(bytes as BodyInit, { headers }).formData()
   const pairs = [...(form as unknown as Iterable<[string, unknown]>)]
-  const lists: Lists = new Map(pairs.map(([key]) => [key, 'maybe']))
+  const lists: Lists = new Map(pairs.map(([key]) => [key, 'mixed']))
   const out: Pairs = Object.create(null)
   for (const [key, value] of pairs) add(out, key, value, lists)
   return out
