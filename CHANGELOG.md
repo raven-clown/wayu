@@ -4,10 +4,7 @@
 
 ## 0.1.3
 
-Fixes from going through all of the code. Most apps need no change. Two kinds may:
-
-- Requests or streams that run longer than 20 seconds are cut when the server closes. Set a higher `grace` for those.
-- TypeScript now checks a param in a `group` prefix. Send it as a string, and remove a `@ts-expect-error` you added for it.
+Fixes from going through all of the code. Most apps need no change. Set a higher `grace` if you have requests or streams that run longer than 20 seconds, because closing the server now cuts them. If a `group` prefix has a param, TypeScript now checks it: send it as a string, and remove a `@ts-expect-error` you added for it.
 
 ### Fixed
 
