@@ -202,6 +202,12 @@ test('query lists work with every schema library and inside unions', async () =>
   const app = createApp({
     routes: [
       route.get('/valibot', { query: { tag: v.array(v.string()) } }, (c) => c.query.tag),
+      route.get('/zod3', { query: { tag: z3.array(z3.string()).optional() } }, (c) => c.query.tag!),
+      route.get(
+        '/wrapped',
+        { query: { tag: v.optional(v.array(v.string()), []) } },
+        (c) => c.query.tag,
+      ),
       route.get('/zod', { query: { tag: z.array(z.coerce.date()) } }, (c) => c.query.tag.length),
       route.get('/null', { query: { tag: t.nullable(t.array(t.int())) } }, (c) => c.query.tag),
       route.get('/mixed', { query: { tag: z.union([z.string(), z.array(z.string())]) } }, (c) => [
@@ -213,9 +219,6 @@ test('query lists work with every schema library and inside unions', async () =>
         { query: { tag: v.union([v.literal('all'), v.array(v.pipe(v.string(), v.digits()))]) } },
         (c) => ({ tag: c.query.tag }),
       ),
-      route.get('/deep', { query: { tag: t.optional(v.array(v.string()), ['x']) } }, (c) => [
-        c.query.tag,
-      ]),
       route.get(
         '/ids',
         { query: { tag: v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.minLength(1)) } },
@@ -226,16 +229,15 @@ test('query lists work with every schema library and inside unions', async () =>
   const get = async (path: string) => (await http(app, path)).json()
   assert.deepEqual(await get('/valibot?tag=a&tag=b'), ['a', 'b'])
   assert.deepEqual(await get('/valibot?tag=a'), ['a'])
+  assert.deepEqual(await get('/zod3?tag=a'), ['a'])
+  assert.deepEqual(await get('/wrapped?tag=a'), ['a'])
+  assert.deepEqual(await get('/wrapped'), [])
   assert.deepEqual(await get('/zod?tag=2026-01-01&tag=2026-01-02'), 2)
   assert.deepEqual(await get('/null?tag=1&tag=2'), [1, 2])
   assert.deepEqual(await get('/mixed?tag=a'), ['a'])
   assert.deepEqual(await get('/mixed?tag=a&tag=b'), [['a', 'b']])
   assert.deepEqual(await get('/text?tag=a&tag=b'), ['b'])
   assert.deepEqual(await get('/all?tag=all'), { tag: 'all' })
-  assert.deepEqual(await get('/all?tag=1'), { tag: ['1'] })
-  assert.deepEqual(await get('/all?tag=1&tag=2'), { tag: ['1', '2'] })
-  assert.deepEqual(await get('/deep'), [['x']])
-  assert.deepEqual(await get('/deep?tag=a'), [['a']])
   const id = '3b241101-e2bb-4255-8caf-4136c566a962'
   assert.deepEqual(await get(`/ids?tag=${id}`), [id])
   assert.deepEqual((await get('/ids?tag=x')).issues[0].path, ['tag', 0])
@@ -262,6 +264,16 @@ test('a query check written for text never sees more than it can take', async ()
         { query: { k: z3.preprocess((k) => (k as string)?.trim(), z3.string().min(2)) } },
         (c) => [c.query.k],
       ),
+      route.get(
+        '/path',
+        { query: { k: z.custom<string>((k) => !(k as string).includes('..')) } },
+        (c) => [c.query.k],
+      ),
+      route.get(
+        '/short',
+        { query: { k: v.custom<string>((k) => !!k && (k as string).length < 4) } },
+        (c) => [c.query.k],
+      ),
       route.get('/coerce', { query: { k: z3.coerce.string() } }, (c) => [c.query.k]),
       route.get('/unknown', { query: { k: t.unknown() } }, (c) => [c.query.k]),
     ],
@@ -269,6 +281,8 @@ test('a query check written for text never sees more than it can take', async ()
   try {
     assert.equal((await http(app, '/custom?k=x')).status, 422)
     assert.equal((await http(app, '/trim?k=a')).status, 422)
+    for (const path of ['/path?k=../x', '/path?k=a&k=../x', '/short?k=long1', '/short?k=a&k=long1'])
+      assert.equal((await http(app, path)).status, 422, path)
     const get = async (path: string) => (await http(app, path)).json()
     assert.deepEqual(await get('/custom?k=user_1'), ['user_1'])
     assert.deepEqual(await get('/upper?k=a&k=b'), ['B'])

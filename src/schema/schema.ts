@@ -107,7 +107,7 @@ export function toSchema(like: SchemaLike): Schema<any, any> {
   return found
 }
 
-const isOurs = (like: SchemaLike): like is Schema<any, any> =>
+export const isOurs = (like: SchemaLike): like is Schema<any, any> =>
   isSchema(like) && 'run' in like && 'json' in like
 
 /** Nobody waits for the result, so its failure must not become an unhandled rejection. */

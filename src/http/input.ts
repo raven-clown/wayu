@@ -1,13 +1,13 @@
 import {
   defineSchema,
+  isOurs,
   type JsonSchema,
   MAX_ISSUES,
   type Schema,
   toSchema,
-  type Validation,
   validation,
 } from '../schema/schema.ts'
-import { isSchema, type SchemaLike, type Shape } from '../schema/standard.ts'
+import type { SchemaLike, Shape } from '../schema/standard.ts'
 import type { Context } from './context.ts'
 import { Fail } from './errors.ts'
 
@@ -60,65 +60,35 @@ function decode(raw: string, key: string): string {
 // --- query ------------------------------------------------------------------
 
 export function queryReader(shape: Shape) {
-  const whole = toSchema(shape)
+  const schema = toSchema(shape)
   const lists = new Map<string, ListKind>()
-  const fields: Record<string, Schema<any, any>> = {}
-  for (const [key, json] of Object.entries(whole.json.properties as Record<string, JsonSchema>)) {
-    const kind = listKind(json)
-    if (kind === 'always') lists.set(key, kind)
-    if (isSchema(shape)) continue
-    const field = toSchema(shape[key]!)
-    const isOpen = kind === 'mixed' || kind === 'unknown'
-    if (isOpen) lists.set(key, kind)
-    fields[key] = isOpen ? textOrList(field, kind) : field
+  for (const [key, json] of Object.entries(schema.json.properties as Record<string, JsonSchema>)) {
+    const kind = isList(shape[key]) ? 'always' : listKind(json)
+    if (kind !== 'never') lists.set(key, kind)
   }
-  const schema = isSchema(shape) ? whole : toSchema(fields)
   return (search: string) => check(schema, parseQuery(search, lists), 'query', true)
 }
 
-/** `mixed`: a list or one value. `unknown`: the library cannot describe the schema. */
-type ListKind = 'always' | 'never' | 'mixed' | 'unknown'
+/** `always`: one value is a list too. `repeated`: only a repeated key is a list. */
+type ListKind = 'always' | 'repeated' | 'never'
 type Lists = ReadonlyMap<string, ListKind>
 
-function listKind({ anyOf, oneOf, type, ...rest }: JsonSchema): ListKind {
+function listKind({ anyOf, oneOf, type }: JsonSchema): ListKind {
   const options = (anyOf ?? oneOf) as JsonSchema[] | undefined
-  if (options) {
-    const kinds = new Set(options.filter((option) => option.type !== 'null').map(listKind))
-    if (kinds.has('unknown')) return 'unknown'
-    return kinds.size === 1 ? [...kinds][0]! : 'mixed'
-  }
-  if (type === 'array') return 'always'
-  return typeof type === 'string' || 'enum' in rest || 'const' in rest ? 'never' : 'unknown'
+  if (!options) return type === 'array' ? 'always' : 'never'
+  const kinds = new Set(options.filter((option) => option.type !== 'null').map(listKind))
+  return kinds.size === 1 ? [...kinds][0]! : 'repeated'
 }
 
-/** Reads a value that may be text or a list. What is tried first wins when both fit. */
-function textOrList(schema: Schema<any, any>, kind: ListKind): Schema<any, any> {
-  const read = (value: unknown, v: Validation) => {
-    if (value === undefined) return schema.run(value, v)
-    const [first, second] = inOrder(value, kind)
-    const one = validation(v.coerce)
-    const out = schema.run(first, one)
-    if (!one.issues.length) return out
-    const two = validation(v.coerce)
-    try {
-      const other = schema.run(second, two)
-      if (!two.issues.length) return other
-    } catch {
-      // A check written for text can throw on a list. The first answer stands.
-      two.issues = []
-    }
-    // A problem inside the list says more than "must be a list".
-    const isInside = two.issues.some(({ path }) => path.length)
-    v.issues.push(...(isInside ? two : one).issues)
-  }
-  return defineSchema(schema.json, read, schema.optional)
-}
-
-function inOrder(value: unknown, kind: ListKind): [unknown, unknown] {
-  if (!Array.isArray(value)) return [value, [value]]
-  const last = value.at(-1)
-  // Without a description, the last one wins, as it does for any other repeated key.
-  return kind === 'mixed' ? [value, last] : [last, value]
+/**
+ * For libraries that cannot describe a schema as JSON Schema. Reads its own name for its type.
+ * Trying a list to see if it fits is not safe: `!key.includes('..')` is true for `['../x']`.
+ */
+function isList(like: any): boolean {
+  if (!like || isOurs(like)) return false
+  // Valibot and Zod 4 say `type`, Zod 3 says `typeName`.
+  if (like.type === 'array' || like._def?.typeName === 'ZodArray') return true
+  return isList(like.wrapped ?? like._def?.innerType)
 }
 
 type Pairs = Record<string, unknown>
@@ -189,7 +159,7 @@ async function parseForm(bytes: Uint8Array, contentType: string): Promise<Pairs>
   const headers = { 'content-type': contentType }
   const form = await new Response(bytes as BodyInit, { headers }).formData()
   const pairs = [...(form as unknown as Iterable<[string, unknown]>)]
-  const lists: Lists = new Map(pairs.map(([key]) => [key, 'mixed']))
+  const lists: Lists = new Map(pairs.map(([key]) => [key, 'repeated']))
   const out: Pairs = Object.create(null)
   for (const [key, value] of pairs) add(out, key, value, lists)
   return out
