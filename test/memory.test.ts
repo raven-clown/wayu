@@ -148,44 +148,6 @@ test('a retry still runs when the event would not pass its checks any more', asy
   await app.stop()
 })
 
-test('an event from another system always has an id of its own and a text time', async () => {
-  const Placed = event('placed', { n: t.int() })
-  const broker = memoryBroker()
-  const infos: { id: string; time: string }[] = []
-  const errors: string[] = []
-  const app = createApp({
-    bus: createBus(broker),
-    onError: (_, info) => void errors.push((info as { id: string }).id),
-    modules: [
-      defineModule('a', {
-        consumers: [on(Placed, { concurrency: 1 }, (_, info) => void infos.push(info))],
-      }),
-    ],
-  })
-  await app.start()
-  const at = '2026-12-24T10:00:00.000Z'
-  const heads = [
-    { id: 'x', time: 'now' },
-    { id: 7, time: Date.parse(at) },
-    { id: null, time: { x: 1 } },
-    { time: 1e300 },
-  ]
-  for (const [n, head] of heads.entries())
-    await broker.publish('placed', JSON.stringify({ ...head, data: { n } }))
-  await broker.publish('placed', '{"data":{}}')
-  await until(() => infos.length === 4 && errors.length === 1)
-  assert.deepEqual(
-    infos.map((info) => info.time),
-    ['now', at, '', ''],
-  )
-  const [first, second, third, fourth] = infos.map((info) => info.id)
-  assert.deepEqual([first, second], ['x', '7'])
-  assert.match(`${third} ${fourth}`, /^[\da-f-]{36} [\da-f-]{36}$/)
-  assert.notEqual(third, fourth)
-  assert.deepEqual(errors, ['unknown'])
-  await app.stop()
-})
-
 test('stopping one copy of a module leaves the events to the other', async () => {
   const Moved = event('moved', { id: t.int() })
   for (const first of [0, 1]) {

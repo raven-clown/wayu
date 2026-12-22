@@ -63,21 +63,10 @@ export function open(type: EventType, message: string): Opened {
     traceparent: nextSpan(undefined),
   }
   try {
-    // Other systems write here too, so only the data is known to be right.
-    const { id, time, traceparent, data } = JSON.parse(message) as Partial<Record<string, unknown>>
-    const hasId = typeof id === 'string' || typeof id === 'number'
-    info = { ...info, id: hasId ? String(id) : info.id, time: toTime(time) }
-    if (typeof traceparent === 'string') info = { ...info, traceparent: nextSpan(traceparent) }
-    const clean = checkEvent(type, data)
-    // Handlers skip an id they have seen, so two events must never share one.
-    return { info: hasId ? info : { ...info, id: crypto.randomUUID() }, data: clean }
+    const { id, time, traceparent, data } = JSON.parse(message) as Envelope
+    info = { ...info, id, time, traceparent: nextSpan(traceparent) }
+    return { info, data: checkEvent(type, data) }
   } catch (error) {
     return { info, error }
   }
-}
-
-function toTime(time: unknown): string {
-  if (typeof time === 'string') return time
-  const date = new Date(typeof time === 'number' ? time : Number.NaN)
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString()
 }

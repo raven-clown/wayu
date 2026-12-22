@@ -13,13 +13,9 @@ export const event = <const Name extends string, const S extends SchemaLike>(
 ): EventType<Name, S> => ({ name, data })
 
 export interface EventInfo {
-  /**
-   * The same on every retry, so use it to skip work that is already done.
-   * An event that another system sent without an id gets a new one each time it is delivered.
-   */
+  /** The same on every retry, so use it to skip work that is already done. */
   readonly id: string
   readonly name: string
-  /** When it was published, or empty if the sender did not say. */
   readonly time: string
   /** 1 on the first try. */
   readonly attempt: number
