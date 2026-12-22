@@ -64,20 +64,25 @@ export function queryReader(shape: Shape) {
   const lists = new Map<string, ListKind>()
   for (const [key, json] of Object.entries(schema.json.properties as Record<string, JsonSchema>)) {
     const kind = isList(shape[key]) ? 'always' : listKind(json)
-    if (kind !== 'never') lists.set(key, kind)
+    if (kind === 'always' || kind === 'repeated') lists.set(key, kind)
   }
   return (search: string) => check(schema, parseQuery(search, lists), 'query', true)
 }
 
 /** `always`: one value is a list too. `repeated`: only a repeated key is a list. */
-type ListKind = 'always' | 'repeated' | 'never'
+type ListKind = 'always' | 'repeated'
 type Lists = ReadonlyMap<string, ListKind>
 
-function listKind({ anyOf, oneOf, type }: JsonSchema): ListKind {
-  const options = (anyOf ?? oneOf) as JsonSchema[] | undefined
-  if (!options) return type === 'array' ? 'always' : 'never'
-  const kinds = new Set(options.filter((option) => option.type !== 'null').map(listKind))
-  return kinds.size === 1 ? [...kinds][0]! : 'repeated'
+function listKind(json: JsonSchema): ListKind | 'never' | 'unknown' {
+  const options = (json.anyOf ?? json.oneOf) as JsonSchema[] | undefined
+  if (!options) {
+    if (json.type === 'array') return 'always'
+    return json.type || 'enum' in json || 'const' in json ? 'never' : 'unknown'
+  }
+  const kinds = options.map(listKind)
+  // One option may be a check written for text, which must not get a list.
+  if (kinds.includes('unknown')) return 'unknown'
+  return kinds.some((kind) => kind !== 'never') ? 'repeated' : 'never'
 }
 
 /**

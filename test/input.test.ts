@@ -198,7 +198,7 @@ test('a key that the types call optional may be missing', async () => {
   assert.equal((await http(app, '/strict', json({}))).status, 422)
 })
 
-test('query lists work with every schema library and inside unions', async () => {
+test('query lists work with arrays of Valibot and Zod, and inside unions', async () => {
   const app = createApp({
     routes: [
       route.get('/valibot', { query: { tag: v.array(v.string()) } }, (c) => c.query.tag),
@@ -244,6 +244,7 @@ test('query lists work with every schema library and inside unions', async () =>
 })
 
 test('a query check written for text never sees more than it can take', async () => {
+  const safe = z.custom<string>((k) => !!k && !(k as string).includes('..'))
   const stray: unknown[] = []
   const onStray = (reason: unknown) => void stray.push(reason)
   process.on('unhandledRejection', onStray)
@@ -274,6 +275,21 @@ test('a query check written for text never sees more than it can take', async ()
         { query: { k: v.custom<string>((k) => !!k && (k as string).length < 4) } },
         (c) => [c.query.k],
       ),
+      route.get('/union', { query: { k: t.union(safe, t.array(safe)) } }, (c) => [c.query.k]),
+      route.get(
+        '/nested',
+        { query: { k: t.union(t.array(safe), t.union(safe, t.int())) } },
+        (c) => [c.query.k],
+      ),
+      route.get(
+        '/split',
+        {
+          query: {
+            k: z.preprocess((k) => (k as string)?.split(','), z.array(z.string())).nullable(),
+          },
+        },
+        (c) => [c.query.k],
+      ),
       route.get('/coerce', { query: { k: z3.coerce.string() } }, (c) => [c.query.k]),
       route.get('/unknown', { query: { k: t.unknown() } }, (c) => [c.query.k]),
     ],
@@ -281,11 +297,19 @@ test('a query check written for text never sees more than it can take', async ()
   try {
     assert.equal((await http(app, '/custom?k=x')).status, 422)
     assert.equal((await http(app, '/trim?k=a')).status, 422)
-    for (const path of ['/path?k=../x', '/path?k=a&k=../x', '/short?k=long1', '/short?k=a&k=long1'])
+    for (const path of [
+      '/path?k=../x',
+      '/path?k=a&k=../x',
+      '/short?k=long1',
+      '/short?k=a&k=long1',
+      '/union?k=../x&k=../y',
+      '/nested?k=../x&k=../y',
+    ])
       assert.equal((await http(app, path)).status, 422, path)
     const get = async (path: string) => (await http(app, path)).json()
     assert.deepEqual(await get('/custom?k=user_1'), ['user_1'])
     assert.deepEqual(await get('/upper?k=a&k=b'), ['B'])
+    assert.deepEqual(await get('/split?k=a,b'), [['a', 'b']])
     assert.deepEqual(await get('/coerce?k=a&k=b'), ['b'])
     assert.deepEqual(await get('/unknown?k=a&k=b'), ['b'])
     await new Promise((resolve) => setImmediate(resolve))
