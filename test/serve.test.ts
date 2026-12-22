@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
 import { type AddressInfo, connect } from 'node:net'
 import { test } from 'node:test'
+import { sleep } from '../src/base/promise.ts'
 import { createApp, defineModule, route, serve } from '../src/index.ts'
 import { toNodeHandler } from '../src/runtime/node.ts'
 import { until } from './support/until.ts'
@@ -182,4 +183,54 @@ test('a reply that is already used, or cannot be sent, never stops the server or
     server.closeAllConnections()
     server.close()
   }
+})
+
+test('close cuts what is still open after the grace time, and modules always stop', async () => {
+  const log: string[] = []
+  let onAbort = () => {}
+  const aborted = new Promise<void>((resolve) => {
+    onAbort = resolve
+  })
+  const app = createApp({
+    modules: [
+      defineModule('feed', {
+        routes: [
+          route.get('/feed', async function* (c) {
+            c.signal.addEventListener('abort', onAbort, { once: true })
+            yield 1
+            await aborted
+          }),
+          route.get('/slow', async () => {
+            await sleep(100)
+            return 'done'
+          }),
+        ],
+        stop: () => void log.push('stopped'),
+      }),
+    ],
+  })
+  const start = () => serve(app, { port: 0, hostname: '127.0.0.1', signals: false, grace: 400 })
+
+  const quick = await start()
+  const slow = fetch(`${quick.url}/slow`).then((response) => response.text())
+  await sleep(30)
+  await quick.close()
+  assert.equal(await slow, 'done')
+
+  const server = await start()
+  const stream = await fetch(`${server.url}/feed`)
+  const reader = stream.body!.getReader()
+  await reader.read()
+  const half = connect(Number(new URL(server.url).port), '127.0.0.1', () =>
+    half.write('GET /slow HTTP/1.1\r\nHost: x\r\n'),
+  )
+  half.on('error', () => {})
+  await sleep(30)
+  const from = performance.now()
+  await server.close()
+  const took = performance.now() - from
+  assert.ok(took >= 350 && took < 3_000, `${took} ms`)
+  assert.deepEqual(log, ['stopped', 'stopped'])
+  await aborted
+  await reader.read().catch(() => {})
 })

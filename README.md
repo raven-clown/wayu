@@ -109,7 +109,7 @@ The full example is in [`examples/shop`](examples/shop).
 | `/readyz` | Readiness. Runs each module's `ready` and checks the broker |
 | `/metrics` | Prometheus: request times by route pattern, events handled, memory |
 
-On SIGTERM the app turns not ready, keeps serving for 5 seconds while load balancers catch up, finishes running requests and events, then exits with 0. Trace context (W3C `traceparent`) follows calls made with `from: c` and events. Manifests are in [`examples/shop/k8s`](examples/shop/k8s).
+On SIGTERM the app turns not ready, keeps serving for 5 seconds while load balancers catch up, finishes running requests and events, then exits with 0. A stream that is still open after `grace` (20 seconds) is cut. Trace context (W3C `traceparent`) follows calls made with `from: c` and events. Manifests are in [`examples/shop/k8s`](examples/shop/k8s).
 
 ## Benchmarks
 

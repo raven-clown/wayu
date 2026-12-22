@@ -72,6 +72,9 @@ export const isEmpty = (method: string, status: number) =>
 /** Closes a stream nobody will read. It may be in use or already broken, which is fine here. */
 export const discard = (stream: ReadableStream) => void stream.cancel().catch(() => {})
 
+/** Replies that send their body bit by bit. Asking a Response for its `body` is slow on Bun. */
+export const streaming = new WeakSet<Response>()
+
 export function toResponse(reply: Reply, method: string): Response {
   const { status, headers } = reply
   let { body } = reply
@@ -79,7 +82,9 @@ export function toResponse(reply: Reply, method: string): Response {
     if (body instanceof ReadableStream) discard(body)
     body = null
   }
-  return new Response(body as BodyInit | null, { status, headers: toHeaders(headers) })
+  const response = new Response(body as BodyInit | null, { status, headers: toHeaders(headers) })
+  if (body instanceof ReadableStream) streaming.add(response)
+  return response
 }
 
 function toHeaders(headers: Reply['headers']): HeadersInit {

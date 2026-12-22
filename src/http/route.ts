@@ -1,6 +1,7 @@
+import type { Simplify } from '../schema/standard.ts'
 import type { Method } from './context.ts'
 import type { AnyMiddleware } from './middleware.ts'
-import type { AnyRoute, DefineRoute, PathLike, Route } from './route-types.ts'
+import type { AnyRoute, DefineRoute, PathLike, PathParam, Route } from './route-types.ts'
 
 export interface RouteBuilder<Pre extends readonly AnyMiddleware[] = []> {
   get: DefineRoute<'GET', Pre>
@@ -43,10 +44,18 @@ export type RouteOf<X> = X extends Group<infer R> ? R : X extends AnyRoute ? X :
 type JoinPath<A extends string, B extends string> = B extends '/' ? A : `${A}${B}`
 type Prefixed<A extends string, R> =
   R extends Route<infer M, infer P, infer I, infer O, infer C>
-    ? Route<M, JoinPath<A, P>, I, O, C>
+    ? Route<M, JoinPath<A, P>, WithParams<A, I>, O, C>
     : never
+// The client fills the whole path, so it has to know the params of the prefix too.
+type WithParams<A extends string, I> = [PathParam<A>] extends [never]
+  ? I
+  : Simplify<Omit<I, 'params'> & { params: Simplify<Record<PathParam<A>, string> & ParamsOf<I>> }>
+type ParamsOf<I> = I extends { params: infer Own } ? Own : {}
 
-/** Puts routes under a shared path: `group('/admin', [listUsers, removeUser])`. */
+/**
+ * Puts routes under a shared path: `group('/admin', [listUsers, removeUser])`.
+ * With a param in the prefix, clients have to send it. The handler type only knows its own path.
+ */
 export function group<const A extends PathLike, const R extends readonly RouteItem[]>(
   prefix: A,
   routes: R,

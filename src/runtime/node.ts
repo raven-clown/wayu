@@ -218,7 +218,8 @@ export function listenOnNode(app: App<any>, port: number, hostname?: string): Pr
   return new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, hostname, () => {
-      resolve({ port: (server.address() as AddressInfo).port, drain, close })
+      const { port } = server.address() as AddressInfo
+      resolve({ port, drain, close, cut: () => server.closeAllConnections() })
     })
   })
 }

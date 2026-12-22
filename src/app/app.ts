@@ -5,7 +5,7 @@ import { chain, type Runner } from '../http/chain.ts'
 import { compile } from '../http/compile.ts'
 import { Context, type Reply, type Source } from '../http/context.ts'
 import { Fail, internalError } from '../http/errors.ts'
-import type { AnyMiddleware } from '../http/middleware.ts'
+import type { AnyMiddleware, CodeOf } from '../http/middleware.ts'
 import { finish, problemReply } from '../http/reply.ts'
 import { flatten, type RouteItem, type RouteOf } from '../http/route.ts'
 import type { AnyRoute } from '../http/route-types.ts'
@@ -26,14 +26,18 @@ export interface RequestInfo {
   traceparent: string
 }
 
-export interface AppOptions<R extends readonly RouteItem[], M extends readonly Module<any>[]> {
+export interface AppOptions<
+  R extends readonly RouteItem[],
+  M extends readonly Module<any>[],
+  U extends readonly AnyMiddleware[] = readonly AnyMiddleware[],
+> {
   readonly routes?: R
   /** Parts of the system with their own routes, event handlers and lifecycle. */
   readonly modules?: M
   /** Needed when a module has consumers. */
   readonly bus?: Bus
   /** Middleware for every request, including ones that match no route. */
-  readonly use?: readonly AnyMiddleware[]
+  readonly use?: U
   /** Largest accepted body in bytes. Default: 1 MB. */
   readonly bodyLimit?: number
   /** Serves `/openapi.json` and a reference page at `/docs`. */
@@ -44,7 +48,7 @@ export interface AppOptions<R extends readonly RouteItem[], M extends readonly M
   readonly onRequest?: (info: RequestInfo) => void
 }
 
-export interface App<R extends AnyRoute = AnyRoute> {
+export interface App<R extends AnyRoute = AnyRoute, Code extends string = string> {
   readonly routes: readonly AnyRoute[]
   /** Standard fetch handler, for Bun, Deno, Workers and tests. */
   readonly fetch: (request: Request) => Maybe<Response>
@@ -59,7 +63,9 @@ export interface App<R extends AnyRoute = AnyRoute> {
   /** @internal */ readonly _watch: Watch
   /** @internal Reports a reply that could not be sent and gives the plain 500 to send instead. */
   readonly _unsendable: (error: unknown, source: Source, refused: Reply) => Reply
+  // Never set. They only carry types to the client.
   readonly _route?: R
+  readonly _code?: Code
 }
 
 /** Hooks that `serve` adds for metrics. */
@@ -75,9 +81,13 @@ const ONE_MEGABYTE = 1_048_576
 export function createApp<
   const R extends readonly RouteItem[] = [],
   const M extends readonly Module<any>[] = [],
->(options: AppOptions<R, M>): App<RouteOf<R[number]> | ModuleRoutes<M[number]>> {
-  const { bus, use = [], bodyLimit = ONE_MEGABYTE, docs, onRequest } = options
+  const U extends readonly AnyMiddleware[] = [],
+>(
+  options: AppOptions<R, M, U>,
+): App<RouteOf<R[number]> | ModuleRoutes<M[number]>, CodeOf<U[number]>> {
+  const { bus, bodyLimit = ONE_MEGABYTE, docs, onRequest } = options
   const onError = options.onError ?? ((error: unknown) => console.error(error))
+  const use: readonly AnyMiddleware[] = options.use ?? []
   // A broken error hook must not break the reply.
   const report = (error: unknown, source: Context | EventInfo) => {
     try {

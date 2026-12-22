@@ -2,7 +2,7 @@
 
 import * as z from 'zod'
 import { createClient } from '../src/client/client.ts'
-import { createApp, group, middleware, route, t } from '../src/index.ts'
+import { createApp, group, middleware, route, serve, t } from '../src/index.ts'
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -56,8 +56,44 @@ route.get('/x', { returns: User }, () => ({ id: 'one', name: 'a' }))
 // @ts-expect-error ":uid" is not in the path
 route.get('/x/:id', { params: { uid: t.int() } }, () => 1)
 
-const app = createApp({ routes: [getUser, group('/v1', [create, plain]), feed] })
+const item = route.get('/items/:id', { params: { id: t.int() } }, (c) => c.params.id)
+const list = route.get('/items', () => [1])
+const tenant = group('/t/:tenant', [item, group('/in/:area', [list])])
+const app = createApp({ routes: [getUser, group('/v1', [create, plain]), feed, tenant] })
 const api = createClient<typeof app>('http://x')
+
+const limit = middleware({ errors: { too_many: 429 } }, () => {})
+const limited = createApp({ use: [limit, auth], routes: [feed] })
+const limitedApi = createClient<typeof limited>('http://x')
+export const start = () => serve(limited)
+
+export async function codesOfTheWholeApp() {
+  const { error } = await limitedApi['GET /feed']()
+  if (error)
+    same<
+      Equal<
+        typeof error.code,
+        | 'too_many'
+        | 'unauthorized'
+        | 'invalid_request'
+        | 'too_large'
+        | 'internal'
+        | 'network'
+        | 'bad_response'
+      >
+    >()
+}
+
+export async function paramsInAPrefix() {
+  await api['GET /t/:tenant/items/:id']({ params: { tenant: 'acme', id: 7 } })
+  await api['GET /t/:tenant/in/:area/items']({ params: { tenant: 'acme', area: 'eu' } })
+  // @ts-expect-error the param of the prefix is missing
+  await api['GET /t/:tenant/items/:id']({ params: { id: 7 } })
+  // @ts-expect-error params are required
+  await api['GET /t/:tenant/in/:area/items']()
+  // @ts-expect-error wrong type
+  await api['GET /t/:tenant/items/:id']({ params: { tenant: 'acme', id: 'x' } })
+}
 
 export async function client() {
   const a = await api['GET /users/:id']({ params: { id: 1 }, query: { tag: ['a'] } })
