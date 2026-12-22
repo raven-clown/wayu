@@ -251,7 +251,8 @@ test('close waits for a slow request when the grace time has no end', async () =
 
 test('the url of a server on an IPv6 address works', async () => {
   const app = createApp({ routes: [route.get('/', () => 'ok')] })
-  for (const hostname of ['::1', '[::1]']) {
+  // Only Windows also opens a port on an address in brackets.
+  for (const hostname of process.platform === 'win32' ? ['::1', '[::1]'] : ['::1']) {
     const server = await serve(app, { port: 0, hostname, signals: false })
     assert.equal(await (await fetch(server.url)).text(), 'ok', hostname)
     await server.close()
