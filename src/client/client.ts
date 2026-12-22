@@ -7,22 +7,20 @@ export { StreamError } from './stream.ts'
 export type { CallOptions, ClientOptions, Result } from './types.ts'
 
 type Args<I> = {} extends I ? [input?: I & CallOptions] : [input: I & CallOptions]
-type Call<R, AppCode extends string> =
+type Call<R> =
   R extends Route<any, any, infer Input, infer Output, infer Code>
-    ? (...args: Args<Input>) => Promise<Result<Output, Code | AppCode | BuiltinCode | ClientCode>>
+    ? (...args: Args<Input>) => Promise<Result<Output, Code | BuiltinCode | ClientCode>>
     : never
 
 /**
  * One function per route, named like the route: `api['GET /users/:id']({ params })`.
  * A property lookup costs the type checker the same with 10 routes or 1,000.
  */
-export type Client<R extends AnyRoute, AppCode extends string = never> = {
-  readonly [X in R as `${X['method']} ${X['path']}`]: Call<X, AppCode>
+export type Client<R extends AnyRoute> = {
+  readonly [X in R as `${X['method']} ${X['path']}`]: Call<X>
 }
 
 type RoutesOf<A> = A extends App<infer R> ? R : never
-// Codes of the middleware in `createApp({ use })`. A plain `App<R>` does not name them.
-type CodesOf<A> = A extends App<any, infer Code> ? (string extends Code ? never : Code) : never
 
 /**
  * `createClient<typeof app>('https://api.example.com')` in a browser.
@@ -31,7 +29,7 @@ type CodesOf<A> = A extends App<any, infer Code> ? (string extends Code ? never 
 export function createClient<A extends App<any>>(
   target: string | A,
   options: ClientOptions = {},
-): Client<RoutesOf<A>, CodesOf<A>> {
+): Client<RoutesOf<A>> {
   const isUrl = typeof target === 'string'
   const base = isUrl ? target.replace(/\/$/, '') : 'http://app.local'
   const fetcher = options.fetch ?? (isUrl ? (request: Request) => fetch(request) : target.fetch)

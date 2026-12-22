@@ -2,7 +2,7 @@
 
 import * as z from 'zod'
 import { createClient } from '../src/client/client.ts'
-import { createApp, group, middleware, route, serve, t } from '../src/index.ts'
+import { createApp, group, middleware, route, t } from '../src/index.ts'
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -61,28 +61,6 @@ const list = route.get('/items', () => [1])
 const tenant = group('/t/:tenant', [item, group('/in/:area', [list])])
 const app = createApp({ routes: [getUser, group('/v1', [create, plain]), feed, tenant] })
 const api = createClient<typeof app>('http://x')
-
-const limit = middleware({ errors: { too_many: 429 } }, () => {})
-const limited = createApp({ use: [limit, auth], routes: [feed] })
-const limitedApi = createClient<typeof limited>('http://x')
-export const start = () => serve(limited)
-
-export async function codesOfTheWholeApp() {
-  const { error } = await limitedApi['GET /feed']()
-  if (error)
-    same<
-      Equal<
-        typeof error.code,
-        | 'too_many'
-        | 'unauthorized'
-        | 'invalid_request'
-        | 'too_large'
-        | 'internal'
-        | 'network'
-        | 'bad_response'
-      >
-    >()
-}
 
 export async function paramsInAPrefix() {
   await api['GET /t/:tenant/items/:id']({ params: { tenant: 'acme', id: 7 } })

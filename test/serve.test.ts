@@ -4,6 +4,7 @@ import { type AddressInfo, connect } from 'node:net'
 import { test } from 'node:test'
 import { sleep } from '../src/base/promise.ts'
 import { createApp, defineModule, route, serve } from '../src/index.ts'
+import { listen } from '../src/runtime/listen.ts'
 import { toNodeHandler } from '../src/runtime/node.ts'
 import { until } from './support/until.ts'
 
@@ -233,4 +234,54 @@ test('close cuts what is still open after the grace time, and modules always sto
   assert.deepEqual(log, ['stopped', 'stopped'])
   await aborted
   await reader.read().catch(() => {})
+})
+
+test('close waits for a slow request when the grace time has no end', async () => {
+  const slow = route.get('/slow', async () => {
+    await sleep(150)
+    return 'done'
+  })
+  const options = { port: 0, hostname: '127.0.0.1', signals: false, grace: Infinity }
+  const server = await serve(createApp({ routes: [slow] }), options)
+  const text = fetch(`${server.url}/slow`).then((response) => response.text())
+  await sleep(30)
+  await server.close()
+  assert.equal(await text, 'done')
+})
+
+test('Bun always has a limit for a quiet connection', { skip: 'Bun' in globalThis }, async () => {
+  let fetchOnBun: any
+  const fake = {
+    serve(options: any) {
+      fetchOnBun = options.fetch
+      return { port: 1 }
+    },
+  }
+  const limitsOf = async (path: string) => {
+    const limits: number[] = []
+    const timeout = (_: Request, seconds: number) => void limits.push(seconds)
+    const response = await fetchOnBun(new Request(`http://x${path}`), { timeout })
+    await response.body?.cancel()
+    return limits
+  }
+  const app = createApp({
+    routes: [
+      route.get('/sync', () => 'ok'),
+      route.get('/async', async () => 'ok'),
+      route.get('/stream', async function* () {
+        yield 1
+      }),
+      route.get('/response', async () => new Response(new ReadableStream())),
+    ],
+  })
+  ;(globalThis as any).Bun = fake
+  try {
+    await listen(app, 0)
+  } finally {
+    delete (globalThis as any).Bun
+  }
+  assert.deepEqual(await limitsOf('/sync'), [])
+  assert.deepEqual(await limitsOf('/async'), [255, 10])
+  assert.deepEqual(await limitsOf('/stream'), [255])
+  assert.deepEqual(await limitsOf('/response'), [255])
 })

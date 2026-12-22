@@ -3,23 +3,26 @@ import { isPromise, type Maybe } from '../base/promise.ts'
 import { streaming } from '../http/web.ts'
 import type { Listener } from './listener.ts'
 
-// The first 1.1 versions have no such limit, and no `timeout` either.
-const BUN_IDLE_SECONDS = 10
+// In seconds. The first is what Bun does by itself, the second is the most it allows.
+const BUN_IDLE = 10
+const BUN_WORKING = 255
 
 /**
  * Bun drops a connection that is quiet for 10 seconds, even while a handler or a stream works.
- * This turns that off until the reply is done, so connections nobody uses are still closed.
+ * Never without any limit, or a client that stops halfway would keep its connection forever.
  */
 function patient(fetch: App['fetch']) {
   return (request: Request, server: any): Maybe<Response> => {
+    // The first 1.1 versions have no such limit, and no `timeout` either.
+    const allow = (seconds: number) => server.timeout?.(request, seconds)
     const response = fetch(request)
     if (!isPromise(response)) {
-      if (streaming.has(response)) server.timeout?.(request, 0)
+      if (streaming.has(response)) allow(BUN_WORKING)
       return response
     }
-    server.timeout?.(request, 0)
+    allow(BUN_WORKING)
     return response.then((done) => {
-      if (!streaming.has(done)) server.timeout?.(request, BUN_IDLE_SECONDS)
+      if (!streaming.has(done)) allow(BUN_IDLE)
       return done
     })
   }
@@ -42,6 +45,7 @@ export async function listen(app: App<any>, port: number, hostname?: string): Pr
       port: server.port,
       drain: () => server.reload({ fetch: patient(fetchAndClose) }),
       close: () => server.stop(),
+      // Bun 1.1 ignores this after `stop()`. The limit above ends those connections.
       cut: () => server.stop(true),
     }
   }

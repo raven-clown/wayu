@@ -27,6 +27,9 @@ export interface Running {
 
 // Modules still get to stop after open streams used up the whole grace time.
 const TIME_TO_STOP = 3_000
+const ADMIN_GRACE = 500
+// `setTimeout` runs at once when the time is longer, such as Infinity.
+const LONGEST_TIMER = 2 ** 31 - 1
 
 // Load balancers need a moment to notice that this instance is going away.
 const defaultDrain = () => ((globalThis as any).process?.env?.KUBERNETES_SERVICE_HOST ? 5_000 : 0)
@@ -48,7 +51,7 @@ export async function serve(app: App<any>, options: ServeOptions = {}): Promise<
       if (wait) await sleep(wait)
       await closeWithin(server, grace)
       await app.stop()
-      if (admin) await closeWithin(admin, TIME_TO_STOP)
+      if (admin) await closeWithin(admin, ADMIN_GRACE)
     })()
     return closing
   }
@@ -64,10 +67,13 @@ export async function serve(app: App<any>, options: ServeOptions = {}): Promise<
 async function closeWithin(listener: Listener, limit: number) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<void>((resolve) => {
-    timer = setTimeout(() => {
-      listener.cut()
-      resolve()
-    }, limit)
+    timer = setTimeout(
+      () => {
+        listener.cut()
+        resolve()
+      },
+      Math.min(limit, LONGEST_TIMER),
+    )
   })
   await Promise.race([listener.close(), late])
   clearTimeout(timer)
@@ -94,7 +100,7 @@ async function startApp(
     return await listen(app, port, hostname)
   } catch (error) {
     await app.stop().catch(() => {})
-    if (admin) await closeWithin(admin, TIME_TO_STOP)
+    if (admin) await closeWithin(admin, ADMIN_GRACE)
     throw error
   }
 }
@@ -107,7 +113,8 @@ function exitOnSignal(close: () => Promise<void>, limit: number) {
     process.exit(1)
   }
   const quit = () => {
-    setTimeout(() => fail(`Work was still running after ${limit} ms`), limit).unref()
+    const giveUp = () => fail(`Work was still running after ${limit} ms`)
+    setTimeout(giveUp, Math.min(limit, LONGEST_TIMER)).unref()
     close().then(() => process.exit(0), fail)
   }
   process.once('SIGTERM', quit)
