@@ -249,13 +249,11 @@ test('close waits for a slow request when the grace time has no end', async () =
   assert.equal(await text, 'done')
 })
 
-test('Bun always has a limit for a quiet connection', { skip: 'Bun' in globalThis }, async () => {
+test('Bun always has a limit for a quiet connection', async () => {
   let fetchOnBun: any
-  const fake = {
-    serve(options: any) {
-      fetchOnBun = options.fetch
-      return { port: 1 }
-    },
+  const serveFake = (options: any) => {
+    fetchOnBun = options.fetch
+    return { port: 1 }
   }
   const limitsOf = async (path: string) => {
     const limits: number[] = []
@@ -274,11 +272,16 @@ test('Bun always has a limit for a quiet connection', { skip: 'Bun' in globalThi
       route.get('/response', async () => new Response(new ReadableStream())),
     ],
   })
-  ;(globalThis as any).Bun = fake
+  const world = globalThis as any
+  const { Bun } = world
+  const { serve: realServe } = Bun ?? {}
+  if (Bun) Bun.serve = serveFake
+  else world.Bun = { serve: serveFake }
   try {
     await listen(app, 0)
   } finally {
-    delete (globalThis as any).Bun
+    if (Bun) Bun.serve = realServe
+    else delete world.Bun
   }
   assert.deepEqual(await limitsOf('/sync'), [])
   assert.deepEqual(await limitsOf('/async'), [255, 10])
