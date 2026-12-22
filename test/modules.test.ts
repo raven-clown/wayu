@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { connect, createApp, defineModule, on, route, select, serve, t } from '../src/index.ts'
+import {
+  connect,
+  createApp,
+  createBus,
+  defineModule,
+  memoryBroker,
+  on,
+  route,
+  select,
+  serve,
+  t,
+} from '../src/index.ts'
 import { Placed } from './support/contract.ts'
 
 test('modules: select, connect in process or over the network, trace passed on', async () => {
@@ -37,4 +48,15 @@ test('modules: select, connect in process or over the network, trace passed on',
     () => createApp({ modules: [defineModule('a', { consumers: [on(Placed, () => {})] })] }),
     /needs a "bus"/,
   )
+})
+
+test('a module named "bus" counts for readiness next to the real bus', async () => {
+  let isReady = false
+  const app = createApp({
+    bus: createBus(memoryBroker()),
+    modules: [defineModule('bus', { ready: () => isReady })],
+  })
+  assert.deepEqual(await app.ready(), { ok: false, checks: { bus: false } })
+  isReady = true
+  assert.deepEqual(await app.ready(), { ok: true, checks: { bus: true } })
 })

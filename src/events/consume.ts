@@ -33,10 +33,17 @@ export function consume(
     if (closing.aborted) throw error
   }
 
+  /** The last try may have changed its data, so the next one gets its own. */
+  const readAgain = (message: string) => {
+    const { data, error } = open(event, message)
+    if (error) throw error
+    return data
+  }
+
   const work = async (message: string, info: EventInfo, data: unknown) => {
     for (let attempt = 1; ; attempt++) {
       try {
-        await handler(data, { ...info, attempt })
+        await handler(attempt === 1 ? data : readAgain(message), { ...info, attempt })
         return observer.onResult(event.name, consumer, 'ok')
       } catch (error) {
         if (attempt > retries) return bury(message, { ...info, attempt }, error)

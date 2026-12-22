@@ -7,21 +7,23 @@ export interface MemoryBroker extends Broker {
 
 /** For development and tests. Runs in one process and loses waiting events when that stops. */
 export function memoryBroker(): MemoryBroker {
-  const topics = new Map<string, Map<string, Queue>>()
+  const topics = new Map<string, Map<string, Queue[]>>()
   const dead: MemoryBroker['dead'] = []
   return {
     dead,
     async publish(topic, message) {
       if (topic.includes('.dead.')) dead.push({ topic, message })
-      for (const queue of topics.get(topic)?.values() ?? []) queue.push(message)
+      // One member of each group gets it: the newest.
+      for (const queues of topics.get(topic)?.values() ?? []) queues.at(-1)?.push(message)
     },
     async subscribe(topic, group, concurrency, handle) {
-      const groups = topics.get(topic) ?? new Map<string, Queue>()
+      const groups = topics.get(topic) ?? new Map<string, Queue[]>()
       const queue = new Queue(concurrency, handle)
-      topics.set(topic, groups.set(group, queue))
+      topics.set(topic, groups.set(group, [...(groups.get(group) ?? []), queue]))
       return async () => {
         await queue.drain()
-        groups.delete(group)
+        const others = (groups.get(group) ?? []).filter((other) => other !== queue)
+        groups.set(group, others)
       }
     },
     ready: async () => true,

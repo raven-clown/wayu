@@ -63,8 +63,11 @@ export function open(type: EventType, message: string): Opened {
     traceparent: nextSpan(undefined),
   }
   try {
-    const { id, time, traceparent, data } = JSON.parse(message) as Envelope
-    info = { ...info, id, time, traceparent: nextSpan(traceparent) }
+    // Other systems write here too, so only the data is known to be right.
+    const { id, time, traceparent, data } = JSON.parse(message) as Partial<Record<string, unknown>>
+    if (typeof id === 'string' || typeof id === 'number') info = { ...info, id: String(id) }
+    if (typeof time === 'string') info = { ...info, time }
+    if (typeof traceparent === 'string') info = { ...info, traceparent: nextSpan(traceparent) }
     return { info, data: checkEvent(type, data) }
   } catch (error) {
     return { info, error }

@@ -80,3 +80,11 @@ test('openapi requires only the keys that must be there', () => {
   const { schema } = paths['/'].post.requestBody.content['application/json']
   assert.deepEqual(schema.required, ['id'])
 })
+
+test('openapi leaves out a pattern whose flags it cannot say', () => {
+  const patternOf = (pattern: RegExp) => t.string({ pattern }).json.pattern
+  assert.equal(patternOf(/^abc$/i), undefined)
+  assert.equal(patternOf(/^a.c$/s), undefined)
+  assert.equal(patternOf(/^abc$/), '^abc$')
+  assert.equal(patternOf(/^abc$/gu), '^abc$')
+})

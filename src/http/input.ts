@@ -102,7 +102,8 @@ function parseQuery(search: string, lists: Lists): Pairs {
   const out: Pairs = Object.create(null)
   if (!search) return out
   if (/[%+]/.test(search)) {
-    for (const [key, value] of new URLSearchParams(search)) add(out, key, value, lists)
+    // It drops one leading "?". Without this one, that would be part of the first key.
+    for (const [key, value] of new URLSearchParams(`?${search}`)) add(out, key, value, lists)
     return out
   }
   // Nothing to decode, so plain slicing is enough and several times faster.

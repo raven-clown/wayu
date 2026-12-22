@@ -80,9 +80,11 @@ test('the fast query path matches URLSearchParams', async () => {
     'a=b=c',
     'a=1&b',
     '__proto__=1&a=2',
+    '?a=1',
+    '?a=1&b=x%21',
     '',
   ]) {
-    const real = new URLSearchParams(q),
+    const real = new URL(`http://x/?${q}`).searchParams,
       want: Record<string, unknown> = {}
     if (real.has('a')) want.a = real.getAll('a').at(-1)
     if (real.has('b')) want.b = real.getAll('b')
@@ -196,6 +198,30 @@ test('a key that the types call optional may be missing', async () => {
   const full = { any: [1], nick: null, size: 2 }
   assert.deepEqual(await (await http(app, '/', json(full))).json(), full)
   assert.equal((await http(app, '/strict', json({}))).status, 422)
+})
+
+test('a field may be named like something every object has', async () => {
+  const shape = { constructor: t.optional(t.string()), toString: t.optional(t.string()) }
+  class Row {
+    get toString(): any {
+      return 'from a getter'
+    }
+  }
+  const app = createApp({
+    routes: [
+      route.post('/', { body: shape, returns: shape }, (c) => c.body),
+      route.post('/strict', { body: { valueOf: t.string() } }, () => 1),
+      route.get('/row', { returns: { toString: t.string() } }, () => new Row()),
+    ],
+  })
+  const empty = await http(app, '/', json({}))
+  assert.equal(empty.status, 200)
+  assert.deepEqual(await empty.json(), {})
+  const full = { constructor: 'a', toString: 'b' }
+  assert.deepEqual(await (await http(app, '/', json(full))).json(), full)
+  const missing = (await (await http(app, '/strict', json({}))).json()) as any
+  assert.equal(missing.issues[0].message, 'is required')
+  assert.deepEqual(await (await http(app, '/row')).json(), { toString: 'from a getter' })
 })
 
 test('query lists work with arrays of Valibot and Zod, and inside unions', async () => {

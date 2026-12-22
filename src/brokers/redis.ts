@@ -82,7 +82,8 @@ async function readStream(
   }
 
   const readNew = async (count: number) => {
-    const block = Math.min(MAX_BLOCK, takeover / 2)
+    // Redis refuses a fraction, and 0 would wait forever.
+    const block = Math.max(1, Math.min(MAX_BLOCK, Math.floor(takeover / 2)))
     const args = ['GROUP', group, me, 'COUNT', count, 'BLOCK', block, 'STREAMS', key, '>']
     const reply: [string, Entry[]][] | null = await reader.call('XREADGROUP', ...args)
     for (const [id, fields] of reply?.[0]?.[1] ?? []) start(id, fields[1]!, 1)

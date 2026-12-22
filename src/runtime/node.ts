@@ -10,6 +10,9 @@ import { discard, isEmpty, join } from '../http/web.ts'
 import type { Listener } from './listener.ts'
 
 const HOST = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{0,5})?$/i
+const ALREADY_READ =
+  'The request body was already read. Use toNodeHandler before body parsers such as express.json()'
+const cutShort = () => new Fail('invalid_request', 400, 'The body was cut short')
 
 // Reads Node's own objects. Building a Request for every call is far slower.
 class NodeSource implements Source {
@@ -61,6 +64,9 @@ class NodeSource implements Source {
   bytes(limit: number) {
     const input = this.#in
     if (Number(input.headers['content-length']) > limit) return Promise.reject(tooLarge(limit))
+    // None of the events below would come any more.
+    if (input.readableEnded) return Promise.reject(new Error(ALREADY_READ))
+    if (input.destroyed) return Promise.reject(cutShort())
     return new Promise<Uint8Array>((resolve, reject) => {
       const chunks: Uint8Array[] = []
       let size = 0
@@ -72,7 +78,7 @@ class NodeSource implements Source {
       }
       input.on('data', onData)
       input.once('end', () => resolve(join(chunks, size)))
-      input.once('error', () => reject(new Fail('invalid_request', 400, 'The body was cut short')))
+      input.once('error', () => reject(cutShort()))
     })
   }
 

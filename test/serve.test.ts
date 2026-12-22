@@ -3,7 +3,7 @@ import { createServer, request } from 'node:http'
 import { type AddressInfo, connect } from 'node:net'
 import { test } from 'node:test'
 import { sleep } from '../src/base/promise.ts'
-import { createApp, defineModule, route, serve } from '../src/index.ts'
+import { createApp, defineModule, route, serve, t } from '../src/index.ts'
 import { listen } from '../src/runtime/listen.ts'
 import { toNodeHandler } from '../src/runtime/node.ts'
 import { until } from './support/until.ts'
@@ -247,6 +247,50 @@ test('close waits for a slow request when the grace time has no end', async () =
   await sleep(30)
   await server.close()
   assert.equal(await text, 'done')
+})
+
+test('the url of a server on an IPv6 address works', async () => {
+  const app = createApp({ routes: [route.get('/', () => 'ok')] })
+  const server = await serve(app, { port: 0, hostname: '::1', signals: false })
+  assert.equal(await (await fetch(server.url)).text(), 'ok')
+  await server.close()
+})
+
+test('a closed server stops listening for signals', async () => {
+  const count = () => process.listenerCount('SIGTERM') + process.listenerCount('SIGINT')
+  const before = count()
+  const server = await serve(createApp({ routes: [] }), { port: 0, hostname: '127.0.0.1' })
+  assert.equal(count(), before + 2)
+  await server.close()
+  assert.equal(count(), before)
+})
+
+test('a body that something else already read is an error, not a wait without end', async () => {
+  const errors: unknown[] = []
+  const handle = toNodeHandler(
+    createApp({
+      routes: [route.post('/', { body: { a: t.int() } }, (c) => c.body)],
+      onError: (error) => void errors.push(error),
+    }),
+  )
+  const server = createServer(async (input, out) => {
+    for await (const _ of input);
+    handle(input, out)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const { port } = server.address() as AddressInfo
+    const response = await fetch(`http://127.0.0.1:${port}/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"a":1}',
+      signal: AbortSignal.timeout(2_000),
+    })
+    assert.equal(response.status, 500)
+    assert.match(String(errors[0]), /already read/)
+  } finally {
+    server.close()
+  }
 })
 
 test('Bun always has a limit for a quiet connection', async () => {

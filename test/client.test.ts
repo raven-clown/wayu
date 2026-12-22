@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
@@ -159,6 +161,35 @@ test('client: a wrong URL fails at once, without a retry', async () => {
   assert.equal((await api['GET /']()).error.code, 'network')
   assert.equal(calls, 0)
   assert.ok(performance.now() - start < 500)
+})
+
+test('client: a header of one call replaces the shared one, in any letter case', async () => {
+  const app = createApp({ routes: [route.get('/', (c) => c.header('authorization'))] })
+  const api = createClient(app, { headers: { Authorization: 'shared' } })
+  assert.equal((await api['GET /']()).data, 'shared')
+  assert.equal((await api['GET /']({ headers: { authorization: 'own' } })).data, 'own')
+})
+
+test('client: a connection that breaks halfway is a network error, a broken body is not', async () => {
+  const server = createServer((request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json', 'content-length': '20' })
+    if (request.url === '/broken') return void response.end('{"half":'.padEnd(20))
+    response.write('{"half":')
+    setTimeout(() => response.destroy(), 20)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const { port } = server.address() as AddressInfo
+    const api = createClient<any>(`http://127.0.0.1:${port}`) as any
+    const cut = await api['GET /cut']()
+    assert.equal(cut.error.code, 'network')
+    assert.equal(cut.status, 0)
+    const broken = await api['GET /broken']()
+    assert.equal(broken.error.code, 'bad_response')
+    assert.equal(broken.status, 200)
+  } finally {
+    server.close()
+  }
 })
 
 test('client, in process: timeout and abort also stop a reply that has started', async () => {
