@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+## 0.1.3
+
+Fixes from going through all of the code. Nothing to change in your app, unless it has requests that run longer than 20 seconds: set a higher `grace` for those.
+
 ### Fixed
 
-- Closing the server ends when a client keeps a stream or a request open. After `grace` (20 seconds) the rest is cut, and modules and consumers stop. That is true for `close()` too. The app used to wait forever, or exit with 1 on SIGTERM without stopping them. Deno and Bun 1.1 cannot cut a connection, so there the app only stops waiting.
+- Closing the server ends when a client keeps a stream or a request open. After `grace` (20 seconds) the rest is cut, and modules and consumers stop. That is true for `close()` too. The app used to wait forever, or exit with 1 on SIGTERM without stopping them. Deno and Bun before 1.4 cannot cut a connection, so there the app only stops waiting.
 - Bun: a handler or a stream may be quiet for 255 seconds, the most Bun allows. The connection used to drop after 10.
 - Client types: a param in a `group` prefix, such as `group('/t/:tenant', ...)`, is part of `params`. The call without it compiled and always failed.
 - Client: a header of one call replaces a shared header that is written in another letter case. Both were sent, joined by a comma.

@@ -45,7 +45,7 @@ export async function listen(app: App<any>, port: number, hostname?: string): Pr
       port: server.port,
       drain: () => server.reload({ fetch: patient(fetchAndClose) }),
       close: () => server.stop(),
-      // Bun 1.1 ignores this after `stop()`. The limit above ends those connections.
+      // Bun before 1.4 ignores this after `stop()`. The limit above ends those connections.
       cut: () => server.stop(true),
     }
   }
