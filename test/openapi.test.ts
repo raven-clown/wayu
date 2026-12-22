@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as z from 'zod'
-import { createApp, route } from '../src/index.ts'
+import { createApp, route, t } from '../src/index.ts'
 import { http } from './support/http.ts'
 import { createSample } from './support/sample-app.ts'
 
@@ -66,4 +66,17 @@ test('a deprecated route is marked deprecated in openapi and still works', async
   const response = await http(app, '/v1/users')
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), [{ id: 1 }])
+})
+
+test('openapi requires only the keys that must be there', () => {
+  const body = {
+    id: t.int(),
+    any: t.unknown(),
+    nick: t.nullable(t.optional(t.string())),
+    size: t.union(t.optional(t.string()), t.int()),
+  }
+  const app = createApp({ routes: [route.post('/', { body }, () => 1)] })
+  const { paths } = app.openapi() as any
+  const { schema } = paths['/'].post.requestBody.content['application/json']
+  assert.deepEqual(schema.required, ['id'])
 })

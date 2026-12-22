@@ -110,8 +110,7 @@ export function createApp<
 
   const recover = (c: Context, error: unknown): Maybe<Reply> => {
     if (!(error instanceof Fail)) report(error, c)
-    // It described the answer that failed.
-    if (c._headers) delete c._headers['content-type']
+    if (c._headers) dropAnswerHeaders(c._headers)
     const fail = error instanceof Fail ? error : internalError()
     // `finish` forgets its hooks, so a failing hook gets here once at most.
     try {
@@ -163,6 +162,24 @@ export function createApp<
   }
 }
 
+const ANSWER_HEADERS = [
+  'content-type',
+  'content-length',
+  'content-encoding',
+  'content-disposition',
+  'content-language',
+  'content-range',
+  'etag',
+  'last-modified',
+  'expires',
+]
+
+/** These described the answer that failed. A cache must not keep the error in its place. */
+function dropAnswerHeaders(headers: Reply['headers']) {
+  for (const name of ANSWER_HEADERS) delete headers[name]
+  if (headers['cache-control']) headers['cache-control'] = 'no-store'
+}
+
 /** Groups a module's routes under its name in the docs. */
 const taggedRoutes = (m: Module): AnyRoute[] =>
   flatten(m.routes).map((r) => ({ ...r, options: { tags: [m.name], ...r.options } }))
@@ -199,7 +216,11 @@ function createFinder(
   return (c: Context, values: string[]): Runner => {
     const methods = router.find(c.path, values)
     if (!methods) return notFound
-    const { method } = c
-    return methods.get(method === 'HEAD' ? 'GET' : method) ?? notAllowed
+    const method = c.method === 'HEAD' ? 'GET' : c.method
+    const runner = methods.get(method)
+    if (runner) return runner
+    // A wider pattern, such as `/*`, may still have the method.
+    values.length = 0
+    return router.find(c.path, values, (m) => m.has(method))?.get(method) ?? notAllowed
   }
 }

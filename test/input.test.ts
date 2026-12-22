@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import * as v from 'valibot'
 import * as z from 'zod'
 import { createApp, route, t } from '../src/index.ts'
 import { http, json } from './support/http.ts'
@@ -154,4 +155,64 @@ test('bodies: limit, bad JSON, wrong type, forms, __proto__', async () => {
     ]),
   })
   assert.deepEqual(await form.json(), { n: 4, tag: ['a', 'b'] })
+})
+
+test('a body with thousands of problems gets a short answer', async () => {
+  const app = createApp({
+    routes: [
+      route.post('/list', { body: { tags: t.array(t.string()) } }, () => 1),
+      route.post('/map', { body: t.record(t.string()) }, () => 1),
+    ],
+  })
+  const wrong = Array.from({ length: 10_000 }, () => 0)
+  for (const [path, body] of [
+    ['/list', { tags: wrong }],
+    ['/map', Object.fromEntries(wrong.entries())],
+  ] as const) {
+    const response = await http(app, path, json(body))
+    assert.equal(response.status, 422)
+    assert.equal((await response.json()).issues.length, 100)
+  }
+})
+
+test('a key that the types call optional may be missing', async () => {
+  const shape = {
+    any: t.unknown(),
+    nick: t.nullable(t.optional(t.string())),
+    size: t.union(t.optional(t.string()), t.int()),
+  }
+  const app = createApp({
+    routes: [
+      route.post('/', { body: shape, returns: shape }, (c) => c.body),
+      route.post('/strict', { body: { nick: t.nullable(t.string()) } }, (c) => c.body),
+    ],
+  })
+  const empty = await http(app, '/', json({}))
+  assert.equal(empty.status, 200)
+  assert.deepEqual(await empty.json(), {})
+  const full = { any: [1], nick: null, size: 2 }
+  assert.deepEqual(await (await http(app, '/', json(full))).json(), full)
+  assert.equal((await http(app, '/strict', json({}))).status, 422)
+})
+
+test('query lists work with every schema library and inside unions', async () => {
+  const app = createApp({
+    routes: [
+      route.get('/valibot', { query: { tag: v.array(v.string()) } }, (c) => c.query.tag),
+      route.get('/zod', { query: { tag: z.array(z.coerce.date()) } }, (c) => c.query.tag.length),
+      route.get('/null', { query: { tag: t.nullable(t.array(t.int())) } }, (c) => c.query.tag),
+      route.get('/mixed', { query: { tag: z.union([z.string(), z.array(z.string())]) } }, (c) => [
+        c.query.tag,
+      ]),
+      route.get('/text', { query: { tag: v.string() } }, (c) => [c.query.tag]),
+    ],
+  })
+  const get = async (path: string) => (await http(app, path)).json()
+  assert.deepEqual(await get('/valibot?tag=a&tag=b'), ['a', 'b'])
+  assert.deepEqual(await get('/valibot?tag=a'), ['a'])
+  assert.deepEqual(await get('/zod?tag=2026-01-01&tag=2026-01-02'), 2)
+  assert.deepEqual(await get('/null?tag=1&tag=2'), [1, 2])
+  assert.deepEqual(await get('/mixed?tag=a'), ['a'])
+  assert.deepEqual(await get('/mixed?tag=a&tag=b'), [['a', 'b']])
+  assert.deepEqual(await get('/text?tag=a&tag=b'), ['b'])
 })

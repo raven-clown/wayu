@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { createClient } from '../src/client/client.ts'
-import { createApp, route, serve } from '../src/index.ts'
+import { createApp, route, serve, t } from '../src/index.ts'
 import { createSample } from './support/sample-app.ts'
+import { until } from './support/until.ts'
 
 async function exercise(
   api: ReturnType<typeof createClient<ReturnType<typeof createSample>['app']>>,
@@ -122,4 +125,56 @@ test('client: a path param cannot climb out of its route', async () => {
   assert.equal(climbed.error?.code, 'network')
   assert.deepEqual(seen, [])
   assert.equal((await api['GET /files/:name']({ params: { name: '..a' } })).data, '..a')
+})
+
+test('client: every retry sends the whole body', async () => {
+  const bodies: string[] = []
+  // A copy of a request can lose its body when the garbage collector runs between two tries.
+  const { Bun } = globalThis as any
+  if (!Bun) setFlagsFromString('--expose-gc')
+  const collect: () => void = Bun ? () => Bun.gc(true) : runInNewContext('gc')
+  const app = createApp({
+    routes: [route.put('/doc', { body: { text: t.string() } }, (c) => c.body)],
+  })
+  const api = createClient<typeof app>('http://x', {
+    retries: 2,
+    fetch: async (request: Request) => {
+      bodies.push(await request.text())
+      setTimeout(collect, 5)
+      return new Response(null, { status: bodies.length < 3 ? 503 : 204 })
+    },
+  })
+  assert.equal((await api['PUT /doc']({ body: { text: 'hello' } })).status, 204)
+  assert.deepEqual(bodies, Array(3).fill('{"text":"hello"}'))
+})
+
+test('client, in process: timeout and abort also stop a reply that has started', async () => {
+  let stopped = 0
+  const app = createApp({
+    routes: [
+      route.get('/stuck', () => new Response(new ReadableStream({}))),
+      route.get('/ticks', async function* () {
+        try {
+          for (let i = 0; ; i++) {
+            yield i
+            await new Promise((resolve) => setTimeout(resolve, 1))
+          }
+        } finally {
+          stopped++
+        }
+      }),
+    ],
+  })
+  const stuck = await createClient(app, { timeout: 20 })['GET /stuck']()
+  assert.equal(stuck.error?.code, 'network')
+  assert.match(stuck.error!.detail!, /No answer within 20 ms/)
+  const abort = new AbortController()
+  const ticks = await createClient(app)['GET /ticks']({ signal: abort.signal })
+  await assert.rejects(async () => {
+    for await (const i of ticks.data!) {
+      if (i === 3) abort.abort(new Error('enough'))
+      assert.ok(i < 1000, 'the stream must stop')
+    }
+  }, /enough/)
+  await until(() => stopped === 1)
 })

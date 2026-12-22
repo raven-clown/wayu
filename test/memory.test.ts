@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { getEventListeners } from 'node:events'
 import { test } from 'node:test'
 import { z } from 'zod'
-import { createApp, createBus, defineModule, event, memoryBroker, on } from '../src/index.ts'
+import { createApp, createBus, defineModule, event, memoryBroker, on, t } from '../src/index.ts'
 import { contract } from './support/contract.ts'
 import { until } from './support/until.ts'
 
@@ -82,4 +82,25 @@ test('a retry leaves nothing behind, and stopping does not run a waiting retry',
   } finally {
     AbortSignal.prototype.addEventListener = add
   }
+})
+
+test('a module that cannot subscribe to everything handles nothing', async () => {
+  const memory = memoryBroker()
+  const First = event('first', { id: t.int() })
+  const Second = event('second', { id: t.int() })
+  const bus = createBus({
+    ...memory,
+    subscribe: (topic, ...rest) =>
+      topic === 'second' ? Promise.reject(new Error('no room')) : memory.subscribe(topic, ...rest),
+  })
+  let handled = 0
+  const count = () => void handled++
+  const app = createApp({
+    bus,
+    modules: [defineModule('a', { consumers: [on(First, count), on(Second, count)] })],
+  })
+  await assert.rejects(app.start(), /no room/)
+  await bus.publish(First, { id: 1 })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(handled, 0)
 })

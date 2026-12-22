@@ -21,6 +21,9 @@ export interface Validation {
   coerce: boolean
 }
 
+/** Enough to fix a mistake. More would make the answer far bigger than the request. */
+export const MAX_ISSUES = 100
+
 export type Validate<T> = (value: unknown, v: Validation) => T
 
 export interface Schema<I = unknown, O = I> extends StandardSchema<I, O> {

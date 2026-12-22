@@ -35,13 +35,20 @@ export function createBus(broker: Broker, { source = 'app' }: { source?: string 
     async _listen(group, consumers, observer) {
       const closing = new AbortController()
       const stops: Stop[] = []
-      for (const consumer of consumers) {
-        stops.push(await consume(broker, group, consumer, observer, closing.signal))
-      }
-      return async () => {
+      const stop = async () => {
         closing.abort()
-        await Promise.all(stops.map((stop) => stop()))
+        await Promise.all(stops.map((end) => end()))
       }
+      try {
+        for (const consumer of consumers) {
+          stops.push(await consume(broker, group, consumer, observer, closing.signal))
+        }
+      } catch (error) {
+        // The app does not start, so the ones that did subscribe must not go on.
+        await stop().catch(() => {})
+        throw error
+      }
+      return stop
     },
   }
 }

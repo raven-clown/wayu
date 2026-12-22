@@ -9,6 +9,8 @@ import { problemReply } from '../http/reply.ts'
 import { isEmpty, join } from '../http/web.ts'
 import type { Listener } from './listener.ts'
 
+const HOST = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{1,5})?$/i
+
 // Reads Node's own objects. Building a Request for every call is far slower.
 class NodeSource implements Source {
   readonly #in: IncomingMessage
@@ -79,7 +81,10 @@ class NodeSource implements Source {
     const raw = this.#in.rawHeaders
     for (let i = 0; i < raw.length; i += 2) headers.append(raw[i]!, raw[i + 1]!)
     const hasBody = this.method !== 'GET' && this.method !== 'HEAD'
-    return new Request(`http://${this.#in.headers.host ?? 'localhost'}${this.target}`, {
+    const host = this.#in.headers.host || 'localhost'
+    // Anything else could move the path, so the URL would not be the one that was routed.
+    if (!HOST.test(host)) throw new Fail('invalid_request', 400, 'The Host header is not valid')
+    return new Request(`http://${host}${this.target}`, {
       method: this.method,
       headers,
       signal: this.signal,

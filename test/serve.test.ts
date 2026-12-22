@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
-import { connect } from 'node:net'
+import { createServer, request } from 'node:http'
+import { type AddressInfo, connect } from 'node:net'
 import { test } from 'node:test'
 import { createApp, defineModule, route, serve } from '../src/index.ts'
+import { toNodeHandler } from '../src/runtime/node.ts'
 
 test('probes, metrics and lifecycle order', async () => {
   const log: string[] = []
@@ -95,5 +97,37 @@ test('a bad request target, reply header or status gets an error reply and the s
     assert.equal(await (await fetch(`${server.url}/ok`)).text(), 'ok')
   } finally {
     await server.close()
+  }
+})
+
+test('a Host header that is not a host gets a 400 where the request url is read', async () => {
+  const errors: unknown[] = []
+  const app = createApp({
+    onError: (error) => void errors.push(error),
+    routes: [route.get('/admin', (c) => c.req.url)],
+  })
+  const server = createServer(toNodeHandler(app))
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  const get = (host: string) =>
+    new Promise<{ status: number; text: string }>((resolve, reject) => {
+      request({ port, host: '127.0.0.1', path: '/admin', headers: { host } }, (response) => {
+        let text = ''
+        response.on('data', (chunk) => {
+          text += chunk
+        })
+        response.on('end', () => resolve({ status: response.statusCode!, text }))
+      })
+        .on('error', reject)
+        .end()
+    })
+  try {
+    for (const host of ['a b', 'x/public?', 'u:p@evil', 'a:x'])
+      assert.equal((await get(host)).status, 400, host)
+    for (const host of ['example.com', 'my_app.local:8080', '[::1]:3000', '10.0.0.1'])
+      assert.deepEqual(await get(host), { status: 200, text: `http://${host}/admin` })
+    assert.deepEqual(errors, [])
+  } finally {
+    server.close()
   }
 })

@@ -5,6 +5,9 @@ interface Node<T> {
   value: T | null
 }
 
+type Accepts<T> = (value: T) => boolean
+const any = () => true
+
 const createNode = <T>(): Node<T> => ({ text: new Map(), param: null, wildcard: null, value: null })
 
 /** Exact text wins over `:param`, which wins over `*`. The order of routes never matters. */
@@ -20,9 +23,11 @@ export class Router<T> {
     return value
   }
 
-  /** Fills `params` with the raw values, in order. */
-  find(path: string, params: string[]): T | null {
-    return this.#exact.get(path) ?? walk(this.#root, path, 1, params)
+  /** Fills `params` with the raw values, in order. Skips values that `accepts` turns down. */
+  find(path: string, params: string[], accepts: Accepts<T> = any): T | null {
+    const exact = this.#exact.get(path)
+    if (exact && accepts(exact)) return exact
+    return walk(this.#root, path, 1, params, accepts)
   }
 
   #addPattern(path: string, create: () => T): T {
@@ -55,12 +60,21 @@ function textNode<T>(node: Node<T>, part: string, path: string): Node<T> {
 }
 
 // Tries the best match first and steps back when it leads nowhere.
-function walk<T>(node: Node<T>, path: string, start: number, params: string[]): T | null {
+function walk<T>(
+  node: Node<T>,
+  path: string,
+  start: number,
+  params: string[],
+  accepts: Accepts<T>,
+): T | null {
   const slash = path.indexOf('/', start)
   const isLast = slash < 0
   const part = isLast ? path.slice(start) : path.slice(start, slash)
   const depth = params.length
-  const follow = (next: Node<T>) => (isLast ? next.value : walk(next, path, slash + 1, params))
+  const follow = (next: Node<T>) => {
+    if (!isLast) return walk(next, path, slash + 1, params, accepts)
+    return next.value && accepts(next.value) ? next.value : null
+  }
 
   const text = node.text.get(part)
   if (text) {
@@ -74,7 +88,7 @@ function walk<T>(node: Node<T>, path: string, start: number, params: string[]): 
     if (found) return found
     params.length = depth
   }
-  if (node.wildcard && start <= path.length) {
+  if (node.wildcard && start <= path.length && accepts(node.wildcard)) {
     params.push(path.slice(start))
     return node.wildcard
   }
