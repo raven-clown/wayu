@@ -57,7 +57,14 @@ async function prepareRequest(
   if (isJson) headers.set('content-type', 'application/json')
   const body = isJson ? JSON.stringify(input.body) : ((input.body as BodyInit | undefined) ?? null)
   const url = base + fillPath(path, input.params) + toSearch(input.query)
-  return () => new Request(url, { method, headers, body, signal })
+  const make = () => new Request(url, { method, headers, body, signal })
+  // Made before the first try, because trying again cannot fix a wrong URL.
+  let first: Request | undefined = make()
+  return () => {
+    const request = first ?? make()
+    first = undefined
+    return request
+  }
 }
 
 async function sendWithRetries(send: () => Maybe<Response>, signal: AbortSignal, tries: number) {

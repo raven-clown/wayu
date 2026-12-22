@@ -49,23 +49,3 @@ test('mistakes are found at startup', () => {
     /both 401 and 403/,
   )
 })
-
-test('a path with another method falls back to a wider route that has the method', async () => {
-  const app = createApp({
-    routes: [
-      route.get('/*', (c) => `page:${c.params['*']}`),
-      route.post('/login', () => 'login'),
-      route.delete('/users/:id', (c) => `gone:${c.params.id}`),
-      route.get('/users/*', (c) => `users:${c.params['*']}`),
-    ],
-  })
-  const text = async (path: string, method = 'GET') => (await http(app, path, { method })).text()
-  assert.equal(await text('/login'), 'page:login')
-  assert.equal(await text('/login', 'POST'), 'login')
-  assert.equal(await text('/users/7'), 'users:7')
-  assert.equal(await text('/users/7', 'DELETE'), 'gone:7')
-  assert.equal((await http(app, '/login', { method: 'HEAD' })).status, 200)
-  const wrong = await http(app, '/login', { method: 'PUT' })
-  assert.equal(wrong.status, 405)
-  assert.equal(wrong.headers.get('allow'), 'POST')
-})

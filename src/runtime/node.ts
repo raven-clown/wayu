@@ -6,10 +6,10 @@ import { isPromise } from '../base/promise.ts'
 import type { Reply, Source } from '../http/context.ts'
 import { Fail, tooLarge } from '../http/errors.ts'
 import { problemReply } from '../http/reply.ts'
-import { isEmpty, join } from '../http/web.ts'
+import { discard, isEmpty, join } from '../http/web.ts'
 import type { Listener } from './listener.ts'
 
-const HOST = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{1,5})?$/i
+const HOST = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{0,5})?$/i
 
 // Reads Node's own objects. Building a Request for every call is far slower.
 class NodeSource implements Source {
@@ -83,7 +83,8 @@ class NodeSource implements Source {
     const hasBody = this.method !== 'GET' && this.method !== 'HEAD'
     const host = this.#in.headers.host || 'localhost'
     // Anything else could move the path, so the URL would not be the one that was routed.
-    if (!HOST.test(host)) throw new Fail('invalid_request', 400, 'The Host header is not valid')
+    const isHost = HOST.test(host) && URL.canParse(`http://${host}`)
+    if (!isHost) throw new Fail('invalid_request', 400, 'The Host header is not valid')
     return new Request(`http://${host}${this.target}`, {
       method: this.method,
       headers,
@@ -99,9 +100,11 @@ function send(reply: Reply, input: IncomingMessage, out: ServerResponse, isDrain
   if (isDraining || hasUnreadBody(input)) headers.connection = 'close'
 
   if (reply.body instanceof ReadableStream) {
+    // A Response can be sent once. Checked before the head goes out, so it can still be a 500.
+    if (body && reply.body.locked) throw new TypeError('The body of this reply was already used')
     out.writeHead(status, headers)
     if (body) return void pipe(reply.body, out)
-    void reply.body.cancel()
+    discard(reply.body)
     return void out.end()
   }
   if (status !== 204 && status !== 304) {
@@ -174,8 +177,12 @@ export const toNodeHandler =
       try {
         send(reply, input, out, isDraining())
       } catch (error) {
+        const instead = app._unsendable(error, source, reply)
         if (out.headersSent) return void out.destroy()
-        send(app._unsendable(error, source, reply), input, out, isDraining())
+        // Inside Express, Node may have kept part of the reply it refused.
+        for (const name of Object.keys(reply.headers)) out.removeHeader(name)
+        out.statusMessage = ''
+        send(instead, input, out, isDraining())
       }
     }
     const reply = app.handle(source)

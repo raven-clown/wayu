@@ -173,6 +173,8 @@ test('a body with thousands of problems gets a short answer', async () => {
     assert.equal(response.status, 422)
     assert.equal((await response.json()).issues.length, 100)
   }
+  const long = await http(app, '/map', json({ ['k'.repeat(50_000)]: 0 }))
+  assert.ok((await long.text()).length < 1000)
 })
 
 test('a key that the types call optional may be missing', async () => {
@@ -205,6 +207,19 @@ test('query lists work with every schema library and inside unions', async () =>
         c.query.tag,
       ]),
       route.get('/text', { query: { tag: v.string() } }, (c) => [c.query.tag]),
+      route.get(
+        '/all',
+        { query: { tag: v.union([v.literal('all'), v.array(v.pipe(v.string(), v.digits()))]) } },
+        (c) => ({ tag: c.query.tag }),
+      ),
+      route.get('/deep', { query: { tag: t.optional(v.array(v.string()), ['x']) } }, (c) => [
+        c.query.tag,
+      ]),
+      route.get(
+        '/ids',
+        { query: { tag: v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.minLength(1)) } },
+        (c) => c.query.tag,
+      ),
     ],
   })
   const get = async (path: string) => (await http(app, path)).json()
@@ -215,4 +230,12 @@ test('query lists work with every schema library and inside unions', async () =>
   assert.deepEqual(await get('/mixed?tag=a'), ['a'])
   assert.deepEqual(await get('/mixed?tag=a&tag=b'), [['a', 'b']])
   assert.deepEqual(await get('/text?tag=a&tag=b'), ['b'])
+  assert.deepEqual(await get('/all?tag=all'), { tag: 'all' })
+  assert.deepEqual(await get('/all?tag=1'), { tag: ['1'] })
+  assert.deepEqual(await get('/all?tag=1&tag=2'), { tag: ['1', '2'] })
+  assert.deepEqual(await get('/deep'), [['x']])
+  assert.deepEqual(await get('/deep?tag=a'), [['a']])
+  const id = '3b241101-e2bb-4255-8caf-4136c566a962'
+  assert.deepEqual(await get(`/ids?tag=${id}`), [id])
+  assert.deepEqual((await get('/ids?tag=x')).issues[0].path, ['tag', 0])
 })

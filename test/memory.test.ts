@@ -14,9 +14,14 @@ test('events in memory: every module gets a copy, retries, dead letters', async 
   )
 })
 
-test('an event arrives as its schema gives it, and a schema that cannot read its own data is refused', async () => {
+test('an event arrives as its schema gives it, and data the consumer could not read is refused', async () => {
   const Shipped = event('shipped', z.object({ at: z.coerce.date(), tags: z.array(z.string()) }))
-  const Priced = event('priced', z.object({ cents: z.number().transform((n) => n * 100) }))
+  const Counted = event('counted', z.object({ n: z.string().transform(Number) }))
+  const Gone = event(
+    'gone',
+    z.string().transform(() => undefined),
+  )
+  const Timed = event('timed', z.object({ at: z.unknown().transform(() => Math.random()) }))
   const Stamped = event('stamped', z.object({ at: z.date() }))
   const broker = memoryBroker()
   const bus = createBus(broker)
@@ -30,8 +35,10 @@ test('an event arrives as its schema gives it, and a schema that cannot read its
   await bus.publish(Shipped, { at, tags: ['x'], extra: 1 } as never)
   await until(() => got.length === 1)
   assert.deepEqual(got[0], { at, tags: ['x'] })
-  await assert.rejects(bus.publish(Priced, { cents: 5 }), /"priced".*reads differently/)
-  await assert.rejects(bus.publish(Stamped, { at }), /"stamped".*reads differently/)
+  await assert.rejects(bus.publish(Counted, { n: '5' }), /"counted".*cannot be read.*n Invalid/)
+  await assert.rejects(bus.publish(Gone, 'x'), /"gone".*cannot be read/)
+  await assert.rejects(bus.publish(Stamped, { at }), /"stamped".*cannot be read.*at Invalid/)
+  await bus.publish(Timed, { at: 0 })
   assert.equal(broker.dead.length, 0)
   await app.stop()
 })

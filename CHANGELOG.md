@@ -9,24 +9,23 @@
 ### Fixed
 
 - Node: a request line that is not a URL, such as `GET http://[`, gets a 400. It used to stop the process.
-- A reply that cannot be sent becomes a plain 500 and reaches `onError`: a header value with a line break or text outside Latin-1, or a status outside 100 to 999. On Node it used to stop the process or drop the connection.
+- A reply that cannot be sent becomes a plain 500 and reaches `onError`: a header value with a line break or text outside Latin-1, a status such as 99, or a `Response` that was already used. On Node it used to stop the process or drop the connection.
 - `t.number()` and `t.int()` refuse a long wrong value from a query or a form in one pass. A 200 KB value used to block the server for seconds.
 - Client: a call with a signal that is already aborted returns a `network` error without calling the server, and leaves no unhandled rejection.
-- Events: `publish` refuses data that would read differently when it arrives, such as the result of a transform. It used to arrive changed or go to the dead letters.
-- Events: a retry no longer leaves a listener behind, and stopping no longer runs a retry that was waiting.
-- A path whose own route lacks the method falls back to a wider route that has it. With `GET /*` and `POST /login`, `GET /login` is no longer a 405.
-- An error no longer keeps `etag`, `content-disposition` and other headers of the answer that failed, and a `cache-control` becomes `no-store`.
-- A 422 lists at most 100 problems. A 1 MB body could get a 34 MB answer.
-- Query lists work with Valibot, with Zod lists such as `z.array(z.coerce.date())`, and inside `t.nullable()` and `t.union()`.
+- Events: a retry no longer leaves a listener behind, and stopping no longer runs a retry that was waiting. Redis delivers it again later, `memoryBroker()` loses it.
+- An error no longer keeps `etag`, `content-disposition` and other headers that described the answer that failed. On an unexpected error `cache-control` becomes `no-store`.
+- A 422 lists at most 100 problems and cuts very long keys. A 1 MB body could get a 34 MB answer.
+- Query lists work with every schema library, with Zod lists such as `z.array(z.coerce.date())`, and inside `t.nullable()` and `t.union()`.
 - `t.unknown()`, and `t.nullable()` or `t.union()` around `t.optional()`, may be missing, as their types say.
 - Node: reading `c.req` with a Host header that is not a host gives a 400. It used to give a 500, or a URL with another path than the one that ran.
 - Client: every retry of a PUT or DELETE sends the whole body.
-- Client, in process: a timeout or an abort also stops a reply that has started. A body that stops part-way because of one is a `network` error, not `bad_response`.
+- Client, in process: a timeout or an abort ends the stream of a generator route and the wait for any other body. That is a `network` error now, also over HTTP.
 - Events: when a module cannot subscribe to everything, the consumers that did subscribe are stopped.
 - `openapi()` keeps a route path such as `/__proto__` as a plain key, and turns every `*` in a path into `{rest}`.
 
 ### Changed
 
+- Events: `publish` refuses data that its own schema could not read on arrival, such as the result of `z.date()`. It used to go to the dead letters.
 - The GitHub release also has `<file>.sigstore.json`, a signed provenance that `gh attestation verify` checks.
 
 ## 0.1.1

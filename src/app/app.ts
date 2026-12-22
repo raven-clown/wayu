@@ -10,7 +10,7 @@ import { finish, problemReply } from '../http/reply.ts'
 import { flatten, type RouteItem, type RouteOf } from '../http/route.ts'
 import type { AnyRoute } from '../http/route-types.ts'
 import { Router } from '../http/router.ts'
-import { toResponse, WebSource } from '../http/web.ts'
+import { discard, toResponse, WebSource } from '../http/web.ts'
 import { createLifecycle, type Readiness } from './lifecycle.ts'
 import type { Module } from './module.ts'
 import { docRoutes, type OpenApiInfo, openapi } from './openapi.ts'
@@ -110,8 +110,8 @@ export function createApp<
 
   const recover = (c: Context, error: unknown): Maybe<Reply> => {
     if (!(error instanceof Fail)) report(error, c)
-    if (c._headers) dropAnswerHeaders(c._headers)
     const fail = error instanceof Fail ? error : internalError()
+    if (c._headers) dropAnswerHeaders(c._headers, fail)
     // `finish` forgets its hooks, so a failing hook gets here once at most.
     try {
       const done = finish(c, problemReply(fail))
@@ -135,7 +135,7 @@ export function createApp<
 
   // A reply the runtime refuses, such as a status of 99 or a header an after hook broke.
   const unsendable = (error: unknown, source: Source, { body }: Reply): Reply => {
-    if (body instanceof ReadableStream) void body.cancel().catch(() => {})
+    if (body instanceof ReadableStream) discard(body)
     report(error, new Context(source))
     return problemReply(internalError())
   }
@@ -174,10 +174,14 @@ const ANSWER_HEADERS = [
   'expires',
 ]
 
-/** These described the answer that failed. A cache must not keep the error in its place. */
-function dropAnswerHeaders(headers: Reply['headers']) {
+/** These described the answer that failed, not the error sent in its place. */
+function dropAnswerHeaders(headers: Reply['headers'], { status }: Fail) {
+  const range = headers['content-range']
   for (const name of ANSWER_HEADERS) delete headers[name]
-  if (headers['cache-control']) headers['cache-control'] = 'no-store'
+  // A 416 uses it to say how long the whole thing is.
+  if (range && status === 416) headers['content-range'] = range
+  // A declared error may be cached on purpose. A crash never is.
+  if (status === 500 && headers['cache-control']) headers['cache-control'] = 'no-store'
 }
 
 /** Groups a module's routes under its name in the docs. */
@@ -216,11 +220,7 @@ function createFinder(
   return (c: Context, values: string[]): Runner => {
     const methods = router.find(c.path, values)
     if (!methods) return notFound
-    const method = c.method === 'HEAD' ? 'GET' : c.method
-    const runner = methods.get(method)
-    if (runner) return runner
-    // A wider pattern, such as `/*`, may still have the method.
-    values.length = 0
-    return router.find(c.path, values, (m) => m.has(method))?.get(method) ?? notAllowed
+    const { method } = c
+    return methods.get(method === 'HEAD' ? 'GET' : method) ?? notAllowed
   }
 }

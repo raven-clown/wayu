@@ -148,6 +148,19 @@ test('client: every retry sends the whole body', async () => {
   assert.deepEqual(bodies, Array(3).fill('{"text":"hello"}'))
 })
 
+test('client: a wrong URL fails at once, without a retry', async () => {
+  let calls = 0
+  const fetch = () => {
+    calls++
+    return new Response()
+  }
+  const api = createClient<any>('http://[', { retries: 5, fetch }) as any
+  const start = performance.now()
+  assert.equal((await api['GET /']()).error.code, 'network')
+  assert.equal(calls, 0)
+  assert.ok(performance.now() - start < 500)
+})
+
 test('client, in process: timeout and abort also stop a reply that has started', async () => {
   let stopped = 0
   const app = createApp({

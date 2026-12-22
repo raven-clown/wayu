@@ -4,6 +4,7 @@ import { type AddressInfo, connect } from 'node:net'
 import { test } from 'node:test'
 import { createApp, defineModule, route, serve } from '../src/index.ts'
 import { toNodeHandler } from '../src/runtime/node.ts'
+import { until } from './support/until.ts'
 
 test('probes, metrics and lifecycle order', async () => {
   const log: string[] = []
@@ -122,12 +123,63 @@ test('a Host header that is not a host gets a 400 where the request url is read'
         .end()
     })
   try {
-    for (const host of ['a b', 'x/public?', 'u:p@evil', 'a:x'])
+    for (const host of ['a b', 'x/public?', 'u:p@evil', 'a:x', 'a:99999', '999.1.1.1'])
       assert.equal((await get(host)).status, 400, host)
     for (const host of ['example.com', 'my_app.local:8080', '[::1]:3000', '10.0.0.1'])
       assert.deepEqual(await get(host), { status: 200, text: `http://${host}/admin` })
     assert.deepEqual(errors, [])
   } finally {
+    server.close()
+  }
+})
+
+test('a reply that is already used, or cannot be sent, never stops the server or keeps old headers', async () => {
+  const errors: unknown[] = []
+  const shared = new Response('hello')
+  let closed = 0
+  const app = createApp({
+    onError: (error) => void errors.push(error),
+    routes: [
+      route.get('/shared', () => shared),
+      route.get('/broken', () => {
+        const cancel = () => Promise.reject(new Error('cancel failed'))
+        return new Response(new ReadableStream({ cancel }))
+      }),
+      route.get('/late', (c) => {
+        c.set('content-encoding', 'gzip')
+        c.after((reply) => {
+          reply.headers['x-late'] = 'a\nb'
+        })
+        return 'ok'
+      }),
+      route.get('/slow', () => new Response(new ReadableStream({ cancel: () => void closed++ }))),
+    ],
+  })
+  const handle = toNodeHandler(app)
+  const server = createServer((input, out) => {
+    out.setHeader('x-host', 'express')
+    if (input.url === '/slow') out.writeHead(503).end('too slow')
+    handle(input, out)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const get = (path: string, method = 'GET') =>
+    fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, { method })
+  try {
+    assert.equal(await (await get('/shared')).text(), 'hello')
+    assert.equal((await get('/shared')).status, 500)
+    assert.equal((await get('/shared', 'HEAD')).status, 200)
+    assert.equal((await get('/broken', 'HEAD')).status, 200)
+    const late = await get('/late')
+    assert.equal(late.status, 500)
+    assert.equal(late.statusText, 'Internal Server Error')
+    assert.equal(late.headers.get('content-encoding'), null)
+    assert.equal(late.headers.get('x-host'), 'express')
+    assert.equal((await late.json()).code, 'internal')
+    assert.equal(errors.length, 2)
+    await get('/slow').catch(() => {})
+    await until(() => errors.length === 3 && closed === 1)
+  } finally {
+    server.closeAllConnections()
     server.close()
   }
 })

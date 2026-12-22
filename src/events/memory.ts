@@ -5,7 +5,7 @@ export interface MemoryBroker extends Broker {
   readonly dead: { topic: string; message: string }[]
 }
 
-/** Runs inside one process and loses waiting events when it dies. For development and tests. */
+/** For development and tests. Runs in one process and loses waiting events when that stops. */
 export function memoryBroker(): MemoryBroker {
   const topics = new Map<string, Map<string, Queue>>()
   const dead: MemoryBroker['dead'] = []

@@ -69,11 +69,14 @@ export function join(chunks: readonly Uint8Array[], size: number): Uint8Array {
 export const isEmpty = (method: string, status: number) =>
   method === 'HEAD' || status === 204 || status === 304
 
+/** Closes a stream nobody will read. It may be in use or already broken, which is fine here. */
+export const discard = (stream: ReadableStream) => void stream.cancel().catch(() => {})
+
 export function toResponse(reply: Reply, method: string): Response {
   const { status, headers } = reply
   let { body } = reply
   if (body && isEmpty(method, status)) {
-    if (body instanceof ReadableStream) void body.cancel()
+    if (body instanceof ReadableStream) discard(body)
     body = null
   }
   return new Response(body as BodyInit | null, { status, headers: toHeaders(headers) })
