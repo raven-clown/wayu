@@ -37,7 +37,7 @@ Two parts need newer versions: `wayux/kafka` will need Node 22.22, because its c
 
 | Number | Example | May contain |
 |---|---|---|
-| Patch | 0.2.**1** | Fixes. Never a change that can break a user |
+| Patch | 0.2.**1** | Fixes. Before 1.0 also a new optional field that changes nothing for people who do not use it. Never a change that can break a user |
 | Minor before 1.0 | 0.**3**.0 | Features, and breaking changes with upgrade notes |
 | Minor after 1.0 | 1.**3**.0 | Features only |
 | Major | **2**.0.0 | Breaking changes that 1.x warned about |
