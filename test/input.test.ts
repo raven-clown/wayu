@@ -88,6 +88,27 @@ test('the fast query path matches URLSearchParams', async () => {
   }
 })
 
+test('a long run of digits is checked in linear time', async () => {
+  const app = createApp({
+    routes: [route.post('/n', { body: { n: t.number() } }, (c) => c.body)],
+  })
+  const form = (n: string): RequestInit => ({ method: 'POST', body: new URLSearchParams({ n }) })
+  const digits = '1'.repeat(100_000)
+  const start = performance.now()
+  assert.equal((await http(app, '/n', form(`${digits}x`))).status, 422)
+  assert.ok(performance.now() - start < 1000, 'the check must not go back over the digits')
+  for (const [text, n] of [
+    ['1.', 1],
+    ['.5', 0.5],
+    ['-2.50', -2.5],
+    ['1e3', 1000],
+    ['3.E2', 300],
+  ] as const)
+    assert.deepEqual(await (await http(app, '/n', form(text))).json(), { n }, text)
+  for (const text of ['', '.', '-', '1.2.3', 'e3', '0x10', ' 1', 'Infinity'])
+    assert.equal((await http(app, '/n', form(text))).status, 422, text)
+})
+
 test('bodies: limit, bad JSON, wrong type, forms, __proto__', async () => {
   const app = createApp({
     bodyLimit: 50,

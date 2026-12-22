@@ -79,6 +79,27 @@ test('client: timeout and retries, never for POST', async () => {
   assert.equal(calls, 1)
 })
 
+test('client: a signal that is already aborted sends nothing and leaves no stray rejection', async () => {
+  let calls = 0
+  const app = createApp({ routes: [route.post('/work', () => ++calls)] })
+  const stray: unknown[] = []
+  const onStray = (reason: unknown) => void stray.push(reason)
+  process.on('unhandledRejection', onStray)
+  const server = await serve(app, { port: 0, hostname: '127.0.0.1', signals: false })
+  try {
+    for (const api of [createClient(app), createClient<typeof app>(server.url)]) {
+      const result = await api['POST /work']({ signal: AbortSignal.abort() })
+      assert.equal(result.error?.code, 'network')
+    }
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(calls, 0)
+    assert.deepEqual(stray, [])
+  } finally {
+    process.off('unhandledRejection', onStray)
+    await server.close()
+  }
+})
+
 test('client: a path param cannot climb out of its route', async () => {
   const seen: string[] = []
   const app = createApp({

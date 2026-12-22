@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cors, createApp, route, t } from '../src/index.ts'
+import { cors, createApp, route, serve, t } from '../src/index.ts'
 import { http } from './support/http.ts'
 
 test('replies: undeclared fields never leave, wrong shapes become a plain 500', async () => {
@@ -76,4 +76,59 @@ test('cors covers preflight, errors and unknown origins', async () => {
   const other = await http(app, '/', { headers: { origin: 'https://evil.com' } })
   assert.equal(other.headers.get('access-control-allow-origin'), null)
   assert.equal(other.headers.get('vary'), 'Origin')
+})
+
+test('a header value or status that cannot be sent becomes a plain 500 and reaches onError', async () => {
+  const errors: unknown[] = []
+  const app = createApp({
+    onError: (error) => void errors.push(error),
+    routes: [
+      route.get('/echo', (c) => {
+        c.set('location', decodeURIComponent(c.search))
+        return 'ok'
+      }),
+      route.get('/late', (c) => {
+        c.after((reply) => {
+          reply.headers['x-late'] = 'a\nb'
+        })
+        return 'ok'
+      }),
+      route.get('/status', (c) => {
+        c.status = 99
+        return 'x'
+      }),
+    ],
+  })
+  for (const path of ['/echo?%E0%B8%AA', '/echo?a%0D%0Aset-cookie:x=1', '/late', '/status']) {
+    const response = await http(app, path)
+    assert.equal(response.status, 500, path)
+    assert.equal((await response.json()).code, 'internal', path)
+    assert.equal(response.headers.get('set-cookie'), null, path)
+  }
+  assert.equal(errors.length, 4)
+  assert.equal((await http(app, '/echo?/next')).headers.get('location'), '/next')
+})
+
+test('a stream is closed when its reply cannot be sent', async () => {
+  let closed = 0
+  const app = createApp({
+    onError: () => {},
+    routes: [
+      route.get('/', (c) => {
+        c.after((reply) => {
+          reply.headers['x-late'] = 'a\nb'
+        })
+        return new Response(new ReadableStream({ cancel: () => void closed++ }))
+      }),
+    ],
+  })
+  assert.equal((await http(app, '/')).status, 500)
+  assert.equal(closed, 1)
+  const server = await serve(app, { port: 0, hostname: '127.0.0.1', signals: false })
+  try {
+    assert.equal((await fetch(server.url)).status, 500)
+    assert.equal(closed, 2)
+  } finally {
+    await server.close()
+  }
 })

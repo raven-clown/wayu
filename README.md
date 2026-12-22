@@ -93,6 +93,8 @@ await bus.publish(OrderPaid, { id: '42' })
 
 Every module gets its own copy of an event, and replicas of a module share the work. Failed events are retried, then kept in `events:<event>.dead.<consumer>`.
 
+An event travels as JSON and is checked again when it arrives, so its schema has to accept its own result. `z.coerce.date()` works. A transform that changes the value a second time does not, and `publish` refuses it.
+
 Delivery is **at least once**, so a handler can run twice. Use `info.id` to skip work already done. Saving to a database and publishing are two steps: if you cannot lose an event between them, use an outbox table. Wayu does not include one yet.
 
 The full example is in [`examples/shop`](examples/shop).

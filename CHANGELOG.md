@@ -8,6 +8,12 @@
 
 ### Fixed
 
+- Node: a request line that is not a URL, such as `GET http://[`, gets a 400. It used to stop the process.
+- A reply that cannot be sent becomes a plain 500 and reaches `onError`: a header value with a line break or text outside Latin-1, or a status outside 100 to 999. On Node it used to stop the process or drop the connection.
+- `t.number()` and `t.int()` refuse a long wrong value from a query or a form in one pass. A 200 KB value used to block the server for seconds.
+- Client: a call with a signal that is already aborted returns a `network` error without calling the server, and leaves no unhandled rejection.
+- Events: `publish` refuses data that would read differently when it arrives, such as the result of a transform. It used to arrive changed or go to the dead letters.
+- Events: a retry no longer leaves a listener behind, and stopping no longer runs a retry that was waiting.
 - `openapi()` keeps a route path such as `/__proto__` as a plain key, and turns every `*` in a path into `{rest}`.
 
 ### Changed

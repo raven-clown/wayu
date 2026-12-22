@@ -5,6 +5,7 @@ import type { App } from '../app/app.ts'
 import { isPromise } from '../base/promise.ts'
 import type { Reply, Source } from '../http/context.ts'
 import { Fail, tooLarge } from '../http/errors.ts'
+import { problemReply } from '../http/reply.ts'
 import { isEmpty, join } from '../http/web.ts'
 import type { Listener } from './listener.ts'
 
@@ -15,20 +16,16 @@ class NodeSource implements Source {
   #request: Request | undefined
   #abort: AbortController | undefined
 
-  constructor(input: IncomingMessage, output: ServerResponse) {
+  readonly target: string
+
+  constructor(input: IncomingMessage, output: ServerResponse, target: string) {
     this.#in = input
     this.#out = output
+    this.target = target
   }
 
   get method() {
     return this.#in.method!
-  }
-
-  get target() {
-    const url = this.#in.url!
-    if (url.startsWith('/')) return url
-    const { pathname, search } = new URL(url, 'http://localhost') // "http://host/path" or "*"
-    return pathname + search
   }
 
   get ip() {
@@ -147,16 +144,38 @@ function writable(out: ServerResponse): Promise<void> {
   })
 }
 
+/** Path and query of a request line. Null when Node let through a target that is no URL. */
+function targetOf(url: string): string | null {
+  if (url.startsWith('/')) return url
+  try {
+    const { pathname, search } = new URL(url, 'http://localhost') // "http://host/path" or "*"
+    return pathname + search
+  } catch {
+    return null
+  }
+}
+
+const BAD_TARGET = new Fail('invalid_request', 400, 'The request target is not valid')
+
 /** For use inside an existing Node server, Express or Fastify. */
 export const toNodeHandler =
   (app: App<any>, isDraining = () => false) =>
   (input: IncomingMessage, out: ServerResponse): void => {
-    const reply = app.handle(new NodeSource(input, out))
-    if (isPromise(reply)) {
-      reply.then((r) => send(r, input, out, isDraining())).catch(() => out.destroy())
-    } else {
-      send(reply, input, out, isDraining())
+    const target = targetOf(input.url!)
+    if (target === null) return void send(problemReply(BAD_TARGET), input, out, true)
+    const source = new NodeSource(input, out, target)
+    // Node refuses some replies, such as a status of 99. That must not stop the process.
+    const deliver = (reply: Reply) => {
+      try {
+        send(reply, input, out, isDraining())
+      } catch (error) {
+        if (out.headersSent) return void out.destroy()
+        send(app._unsendable(error, source, reply), input, out, isDraining())
+      }
     }
+    const reply = app.handle(source)
+    if (isPromise(reply)) reply.then(deliver).catch(() => out.destroy())
+    else deliver(reply)
   }
 
 export function listenOnNode(app: App<any>, port: number, hostname?: string): Promise<Listener> {

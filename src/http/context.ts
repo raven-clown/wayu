@@ -27,6 +27,8 @@ export interface Source {
 }
 
 const NO_ERRORS: ErrorMap = {}
+/** Line breaks would start a new header. Text above U+00FF has no bytes in a header. */
+const UNSENDABLE = /[^\t\x20-\x7e\x80-\xff]/
 
 // Every field is set up front, so V8 keeps one fast shape for all requests.
 export class Context {
@@ -85,6 +87,9 @@ export class Context {
 
   /** Sets a response header. `set-cookie` adds up instead of replacing. */
   set(name: string, value: string): void {
+    // Thrown here, inside the handler, so it becomes a plain 500 and reaches onError.
+    if (UNSENDABLE.test(value))
+      throw new TypeError(`Header "${name}" has a value that cannot be sent`)
     this._headers ??= {}
     const key = name.toLowerCase()
     if (key !== 'set-cookie') this._headers[key] = value

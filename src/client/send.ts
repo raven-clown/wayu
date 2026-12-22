@@ -63,6 +63,8 @@ async function sendWithRetries(fetcher: Fetcher, request: Request, tries: number
   for (let attempt = 1; ; attempt++) {
     const isLast = attempt >= tries
     try {
+      // Checked before the call, so a cancelled request never reaches the handler.
+      signal.throwIfAborted()
       const response = await orAbort(fetcher(isLast ? request : request.clone()), signal)
       if (isLast || !WORTH_RETRYING.includes(response.status)) return response
       await response.body?.cancel()

@@ -1,4 +1,3 @@
-import { sleep } from '../base/promise.ts'
 import type { Broker, Stop } from './broker.ts'
 import { open } from './envelope.ts'
 import type { Consumer, EventInfo } from './event.ts'
@@ -27,6 +26,13 @@ export function consume(
     observer.onResult(event.name, consumer, 'dead')
   }
 
+  /** Waits before the next try. When shutting down, hands the message back instead. */
+  const pause = async (attempt: number, error: unknown) => {
+    if (closing.aborted) throw error
+    await waitOrAbort(backoffFor(attempt, backoff), closing)
+    if (closing.aborted) throw error
+  }
+
   const work = async (message: string, info: EventInfo, data: unknown) => {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -34,9 +40,7 @@ export function consume(
         return observer.onResult(event.name, consumer, 'ok')
       } catch (error) {
         if (attempt > retries) return bury(message, { ...info, attempt }, error)
-        // When shutting down, hand the message back instead of waiting here.
-        if (closing.aborted) throw error
-        await waitOrAbort(backoffFor(attempt, backoff), closing)
+        await pause(attempt, error)
       }
     }
   }
@@ -58,8 +62,14 @@ export function consume(
 const backoffFor = (attempt: number, base: number) =>
   Math.min(base * 2 ** (attempt - 1), MAX_BACKOFF) * (0.5 + Math.random() / 2)
 
+/** Ends early when the signal aborts. Leaves no timer and no listener behind. */
 const waitOrAbort = (ms: number, signal: AbortSignal) =>
-  Promise.race([
-    sleep(ms),
-    new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })),
-  ])
+  new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done, { once: true })
+  })
