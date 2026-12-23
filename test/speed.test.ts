@@ -93,15 +93,17 @@ test('the load table shows the middle run and keeps errors visible', () => {
 })
 
 const folder = mkdtempSync(join(tmpdir(), 'wayu-speed-'))
-after(() => rmSync(folder, { recursive: true }))
+after(() => rmSync(folder, { recursive: true, maxRetries: 3 }))
+// Bun stops a test after 5 seconds, and starting many processes can be slow.
+const timeout = 30_000
 
 /** Writes a `dist` folder that overhead.mjs can load. */
-function build(name: string, index: string) {
+function build(name: string, index: string, onNode = '') {
   const dist = join(folder, name)
   mkdirSync(join(dist, 'runtime'), { recursive: true })
   writeFileSync(join(dist, 'package.json'), '{ "type": "module" }')
   writeFileSync(join(dist, 'index.js'), index)
-  const handler = 'export const toNodeHandler = () => (input, out) => out.end()'
+  const handler = `export const toNodeHandler = () => (input, out) => { ${onNode} }`
   writeFileSync(join(dist, 'runtime/node.js'), handler)
   return dist
 }
@@ -111,7 +113,7 @@ function runScript(file: string, ...args: string[]) {
   return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
 }
 
-test('the command fails for a slower branch, and only for that', () => {
+test('the command fails for a slower branch, and only for that', { timeout }, () => {
   const timed = (name: string, us: number) =>
     build(name, `console.log(${JSON.stringify(JSON.stringify(run(us)))})\nprocess.exit()`)
   const [fast, slow] = [timed('fast', 1), timed('slow', 2)]
@@ -123,15 +125,24 @@ test('the command fails for a slower branch, and only for that', () => {
   assert.equal(better.status, 0)
 })
 
-test('a build that gives a wrong reply is refused, not timed', () => {
-  const broken = build(
-    'broken',
-    `const no = { status: 404, body: 'no' }
-    export const createApp = () => ({ handle: () => no, fetch: () => new Response('no') })
-    export const route = { get() {}, post() {} }
-    export const t = { object() {}, int() {}, string() {}, array() {} }`,
-  )
-  const { status, stderr } = runScript('overhead.mjs', broken, '--json')
-  assert.match(stderr, /Text core gave a wrong reply: 404 no/)
-  assert.equal(status, 1)
+test('a build that gives a wrong reply is refused, on each path', { timeout }, () => {
+  const good = { core: 'hi', web: 'hi', node: 'hi', status: 200 }
+  const refused = (name: string, replies: Partial<typeof good>) => {
+    const { core, web, node, status } = { ...good, ...replies }
+    const broken = build(
+      name,
+      `const reply = ${JSON.stringify({ status, body: core })}
+      export const createApp = () => ({ handle: () => reply, fetch: () => new Response('${web}') })
+      export const route = { get() {}, post() {} }
+      export const t = { object() {}, int() {}, string() {}, array() {} }`,
+      `out.writeHead(200); out.end('${node}')`,
+    )
+    const result = runScript('overhead.mjs', broken, '--json')
+    assert.equal(result.status, 1)
+    return result.stderr
+  }
+  assert.match(refused('status', { status: 404 }), /Text core gave a wrong reply: 404 hi/)
+  assert.match(refused('core', { core: 'no' }), /Text core gave a wrong reply: 200 no/)
+  assert.match(refused('web', { web: 'no' }), /Text web gave a wrong reply: 200 no/)
+  assert.match(refused('node', { node: 'no' }), /Text node gave a wrong reply: 200 no/)
 })
