@@ -28,6 +28,7 @@ jobs:
       # Shared machines are too noisy to fail on this one.
       - name: Requests per second
         continue-on-error: true
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq wrk
           mkdir load && cd load && cp ../branch/benchmarks/post.lua .

@@ -38,13 +38,14 @@ const handleOnNode = toNodeHandler(app)
 const JSON_TEXT = '{"name":"Somchai","age":30,"tags":["a","b","c"]}'
 const bytes = new TextEncoder().encode(JSON_TEXT)
 const CASES = [
-  { name: 'Text', method: 'GET', target: '/' },
-  { name: 'GET', method: 'GET', target: '/users/7?name=a' },
-  { name: 'POST', method: 'POST', target: '/users' },
+  { name: 'Text', method: 'GET', target: '/', reply: 'hi' },
+  { name: 'GET', method: 'GET', target: '/users/7?name=a', reply: '{"id":7,"name":"a"}' },
+  { name: 'POST', method: 'POST', target: '/users', reply: '{"id":30,"name":"Somchai"}' },
 ]
 
 const rows = []
 for (const one of CASES) {
+  await checkReplies(one)
   const core = await best(() => app.handle(toSource(one)))
   const request = await best(() => toRequest(one))
   const web = (await best(() => readAll(app.fetch(toRequest(one))))) - request
@@ -60,6 +61,20 @@ function print() {
   for (const row of rows) {
     const cells = [row.core, row.web, row.node].map((value) => value.toFixed(2).padStart(6))
     console.log(`${row.case.padEnd(5)} ${cells.join(' ')}`)
+  }
+}
+
+/** An error reply is quick to make, so a broken build would look fast. */
+async function checkReplies(one) {
+  const replies = {
+    core: await app.handle(toSource(one)),
+    web: await app.fetch(toRequest(one)),
+    node: await runOnNode(one),
+  }
+  for (const [path, { status, body }] of Object.entries(replies)) {
+    const text = await new Response(body).text()
+    if (status === 200 && text === one.reply) continue
+    throw new Error(`${one.name} ${path} gave a wrong reply: ${status} ${text}`)
   }
 }
 
@@ -115,13 +130,16 @@ function runOnNode({ method, target }) {
     pause() {},
   })
   return new Promise((done) => {
+    let status = 0
     const out = Object.assign(new EventEmitter(), {
       destroyed: false,
       writableFinished: false,
-      writeHead() {},
+      writeHead(code) {
+        status = code
+      },
       write: () => true,
-      end: done,
-      destroy: done,
+      end: (body) => done({ status, body }),
+      destroy: () => done({ status, body: 'cut short' }),
     })
     handleOnNode(input, out)
     // The routes here have no async middleware, so the body is read before this runs.

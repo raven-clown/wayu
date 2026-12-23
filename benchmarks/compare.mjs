@@ -1,6 +1,7 @@
 // Fails when one build of Wayu is slower than another. CI runs it for each pull request.
 //   node benchmarks/compare.mjs <dist of main> <dist of the branch> [node|bun]
 import { execFileSync } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const PAIRS = 5
@@ -80,7 +81,7 @@ function measureWith(runtime, folders) {
   return runs
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [main, branch, runtime = 'node'] = process.argv.slice(2)
   if (!main || !branch) {
     console.error('usage: compare.mjs <dist of main> <dist of the branch> [node|bun]')

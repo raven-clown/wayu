@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 // Plain JavaScript without types, so the paths are not literal.
 const load = (file: string) => import(new URL(`../benchmarks/${file}`, import.meta.url).href)
 const { check, report } = await load('compare.mjs')
 const { table } = await load('table.mjs')
 
-/** One run of overhead.mjs, with the same time for each path. */
-const run = (us: number) => [{ case: 'GET', core: us, web: us, node: us }]
+type Times = number | { core: number; web: number; node: number }
+/** One run of overhead.mjs. A number is the time for each path. */
+const run = (us: Times) => [
+  { case: 'GET', ...(typeof us === 'number' ? { core: us, web: us, node: us } : us) },
+]
 /** Gives the prepared measurements one by one and counts them. */
-function measured(...results: { main: number[]; branch: number[] }[]) {
+function measured(...results: { main: Times[]; branch: Times[] }[]) {
   const left = results.map(({ main, branch }) => ({ main: main.map(run), branch: branch.map(run) }))
   const measure = () => {
     measure.calls++
@@ -31,9 +39,18 @@ test('a branch that is slower only once passes', () => {
   assert.deepEqual(names(result), [])
 })
 
-test('a branch that is as fast or faster is measured once', () => {
-  for (const branch of [0.5, 1, 1.04]) {
-    const measure = measured({ main: [1], branch: [branch] })
+test('a path has to be slower both times, not one path after another', () => {
+  const [core, web] = [
+    { core: 2, web: 1, node: 1 },
+    { core: 1, web: 2, node: 1 },
+  ]
+  const result = check(measured({ main: [1], branch: [core] }, { main: [1], branch: [web] }))
+  assert.deepEqual(names(result), [])
+})
+
+test('a branch that is as fast, faster or less than 5% slower is measured once', () => {
+  for (const branch of [5, 10, 10.4]) {
+    const measure = measured({ main: [10], branch: [branch] })
     assert.deepEqual(names(check(measure)), [])
     assert.equal(measure.calls, 1)
   }
@@ -63,7 +80,8 @@ test('the load table shows the middle run and keeps errors visible', () => {
     ...['100', '900', '300'].map((n) => `node text main ${n}`),
     ...['100.4', '200.6', '150'].map((n) => `node text branch ${n}`),
     'node get main 50',
-    'node get branch 60 ERR',
+    // What run.sh prints when one of three runs had bad replies.
+    ...['node get branch ERR', '100.50', 'node get branch 100', 'node get branch 200'],
     'node post main ',
   ]
   assert.deepEqual(table(lines.join('\n')).split('\n'), [
@@ -72,4 +90,48 @@ test('the load table shows the middle run and keeps errors visible', () => {
     '| main | 300 | 50 | failed |',
     '| branch | 150 | failed | failed |',
   ])
+})
+
+const folder = mkdtempSync(join(tmpdir(), 'wayu-speed-'))
+after(() => rmSync(folder, { recursive: true }))
+
+/** Writes a `dist` folder that overhead.mjs can load. */
+function build(name: string, index: string) {
+  const dist = join(folder, name)
+  mkdirSync(join(dist, 'runtime'), { recursive: true })
+  writeFileSync(join(dist, 'package.json'), '{ "type": "module" }')
+  writeFileSync(join(dist, 'index.js'), index)
+  const handler = 'export const toNodeHandler = () => (input, out) => out.end()'
+  writeFileSync(join(dist, 'runtime/node.js'), handler)
+  return dist
+}
+/** Runs a script of the benchmarks as CI does. */
+function runScript(file: string, ...args: string[]) {
+  const script = fileURLToPath(new URL(`../benchmarks/${file}`, import.meta.url))
+  return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
+}
+
+test('the command fails for a slower branch, and only for that', () => {
+  const timed = (name: string, us: number) =>
+    build(name, `console.log(${JSON.stringify(JSON.stringify(run(us)))})\nprocess.exit()`)
+  const [fast, slow] = [timed('fast', 1), timed('slow', 2)]
+  const worse = runScript('compare.mjs', fast, slow, process.execPath)
+  assert.match(worse.stdout, /\| GET core \| 1\.000 \| 2\.000 \| \+100\.0% \| slower \|/)
+  assert.equal(worse.status, 1)
+  const better = runScript('compare.mjs', slow, fast, process.execPath)
+  assert.match(better.stdout, /\| GET core \| 2\.000 \| 1\.000 \| -50\.0% \| {2}\|/)
+  assert.equal(better.status, 0)
+})
+
+test('a build that gives a wrong reply is refused, not timed', () => {
+  const broken = build(
+    'broken',
+    `const no = { status: 404, body: 'no' }
+    export const createApp = () => ({ handle: () => no, fetch: () => new Response('no') })
+    export const route = { get() {}, post() {} }
+    export const t = { object() {}, int() {}, string() {}, array() {} }`,
+  )
+  const { status, stderr } = runScript('overhead.mjs', broken, '--json')
+  assert.match(stderr, /Text core gave a wrong reply: 404 no/)
+  assert.equal(status, 1)
 })

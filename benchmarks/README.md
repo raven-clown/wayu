@@ -30,9 +30,11 @@ node benchmarks/compare.mjs ../main/dist dist        # add bun to run it on Bun
 
 It runs `overhead.mjs` 5 times for each build, in turns. A path is slower when both its fastest and its middle run take more than 5% and more than 0.05 microseconds longer. A slower path is measured again, and the check fails only when it is slower both times.
 
-Why so careful: we timed the same code against itself, 40 pairs of runs on Bun and 16 on Node, on Windows. With only the fastest run and the 5% rule, more than half of the checks would fail. With these rules it is less than 1 in 100, and a GET that gets 0.25 microseconds slower was still found every time. The exception is `web` on Node. Node's own `Request` takes most of that time, so only a loss of about 1 microsecond shows.
+Why so careful: we timed the same code against itself, 40 pairs of runs on Bun and 16 on Node, on Windows. With only the fastest run and the 5% rule, more than half of the checks would fail. With these rules it is less than 1 in 100 when we draw many checks at random from those runs, and a GET that gets 0.25 microseconds slower was still found every time. The exception is `web` on Node. Node's own `Request` takes most of that time, so only a loss of about 1 microsecond shows.
 
 The job summary also shows requests per second for both. Those numbers never fail the check, because the machines are shared.
+
+Both builds run the `overhead.mjs` of the branch. A new case there can only use what `main` already has, so add the case in a second pull request when it needs a new API.
 
 The check does not block a merge. If a fix has to cost some speed, say why in the pull request.
 
