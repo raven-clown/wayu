@@ -44,7 +44,7 @@ Nothing but Wayu. `dependencies` is empty and stays empty.
 | `tsc` | 7.1 | Type check and build | A bundler would hide the output from users who debug |
 | Biome | 2.6 | Format and lint | One fast tool in place of ESLint and Prettier |
 | `fast-check` | 5.0 | Random input for `test/fuzz.test.ts` | Works with `node:test` and Bun, and shrinks a failure to the smallest case |
-| Docker Compose | any | Redis, Kafka, PostgreSQL for tests | |
+| Docker Compose | any | Redis, Kafka, PostgreSQL, NATS and RabbitMQ for tests | |
 | `wrk` | 4 | Load for the benchmarks | One core is enough to fill one server |
 | VitePress | 1.6 | Website in `site/` (0.5) | Has its own `package.json`, so nothing leaks into ours |
 | `kind` | 0.33 | Real Kubernetes in CI (0.5) | Small and quick to start |
@@ -56,6 +56,7 @@ Nothing but Wayu. `dependencies` is empty and stays empty.
 | Redis | `redis:8` | `redis:6.2`, `redis:7`, `valkey:9` |
 | Kafka (0.2) | `apache/kafka`, newest that the client supports | the oldest that the client supports |
 | PostgreSQL (0.3) | `postgres:19` | 15 and 17 |
+| NATS, RabbitMQ (0.4) | newest of `nats` and `rabbitmq` | the oldest that passes, found in N-1 |
 
 ## GitHub
 

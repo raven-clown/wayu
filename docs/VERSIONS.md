@@ -19,7 +19,7 @@ Every row is tested with the package as users install it: `npm run compat`.
 
 Last run: 20 December 2026. The Redis range comes from the commands we use. That run used Redis 7.0, and CI covers the others.
 
-Two parts need newer versions: `wayux/kafka` will need Node 22.22, because its client does. It checks the version when it starts and says what to upgrade. Contributors need Node 22.18, and 22.22 once `wayux/kafka` is in the repository.
+Some parts need newer versions, because their clients do: `wayux/kafka` will need Node 22.22, and `wayux/nats` Node 22. They check the version when they start and say what to upgrade. Contributors need Node 22.18, and 22.22 once `wayux/kafka` is in the repository.
 
 ### How long we keep an old version
 
@@ -88,7 +88,7 @@ Each release does one thing that a user can notice.
 | 0.4.0-beta.1 | Correct `c.ip` everywhere, WebSockets on the server | Works on Node, Bun and Deno |
 | 0.4.0-beta.2 | WebSockets in the client | Wrong message types do not compile |
 | 0.4.0-beta.3 | `wayux/jwt`, rate limits, a limit for running requests | The list of forged tokens is refused |
-| 0.4.0-beta.4 | `wayux/nats` and `wayux/rabbit` | The broker contract passes on both, and none of 10,000 events is lost when consumers are killed |
+| 0.4.0-beta.4 | `wayux/nats` and `wayux/rabbit` | The broker contract passes on both, and none of 10,000 events is lost when consumers are killed. At most 20% behind their own client libraries, or the docs show the number and the reason |
 | 0.4.0 | Docs | |
 
 **Breaks:** `c.ip` is the socket address unless `trustProxy` is set.
