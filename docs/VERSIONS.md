@@ -19,7 +19,7 @@ Every row is tested with the package as users install it: `npm run compat`.
 
 Last run: 20 December 2026. The Redis range comes from the commands we use. That run used Redis 7.0, and CI covers the others.
 
-Two parts need newer versions: `wayux/kafka` will need Node 22.22, because its client does. It checks the version when it starts and says what to upgrade. Contributors need Node 22.18, and 22.22 once `wayux/kafka` is in the repository.
+Some parts need newer versions, because their clients do: `wayux/kafka` will need Node 22.22, and `wayux/nats` Node 22. They check the version when they start and say what to upgrade. Contributors need Node 22.18, and 22.22 once `wayux/kafka` is in the repository.
 
 ### How long we keep an old version
 
@@ -67,7 +67,7 @@ Each release does one thing that a user can notice.
 | 0.2.0-beta.3 | New `Broker` interface with `id`, `key`, `tx` and `start`. Redis and memory use it | The broker contract passes |
 | 0.2.0-beta.4 | `wayux/kafka`: publish, consume, order by key | The contract passes on Kafka |
 | 0.2.0-beta.5 | Rebalance and shutdown | None of 10,000 events is lost when consumers are killed, 5 runs in a row. Duplicates are allowed |
-| 0.2.0 | Docs | |
+| 0.2.0 | Speed of events, docs | Redis and Kafka are at most 20% behind their own client libraries, or the docs show the number and the reason |
 
 **Breaks:** people who wrote their own broker. `publish` gets a third argument. A middleware that returns `cookies` or `cookie` no longer compiles, and fails each request with a 500, because the context now uses those names.
 
@@ -81,18 +81,19 @@ Each release does one thing that a user can notice.
 | 0.3.0-beta.2 | `once`, cleanup, outbox metrics | 20 calls at the same time do the work once |
 | 0.3.0 | The shop example on PostgreSQL, docs | 100 random `kill -9` and each order is charged once, even when its event arrives twice |
 
-### 0.4: the usual parts (March 2027)
+### 0.4: the usual parts (March and April 2027)
 
 | Version | Contents | Ready when |
 |---|---|---|
 | 0.4.0-beta.1 | Correct `c.ip` everywhere, WebSockets on the server | Works on Node, Bun and Deno |
 | 0.4.0-beta.2 | WebSockets in the client | Wrong message types do not compile |
 | 0.4.0-beta.3 | `wayux/jwt`, rate limits, a limit for running requests | The list of forged tokens is refused |
+| 0.4.0-beta.4 | `wayux/nats` and `wayux/rabbit` | The broker contract passes on both, and none of 10,000 events is lost when consumers are killed. At most 20% behind their own client libraries, or the docs show the number and the reason |
 | 0.4.0 | Docs | |
 
 **Breaks:** `c.ip` is the socket address unless `trustProxy` is set.
 
-### 0.5: ready for everyone (April 2027)
+### 0.5: ready for everyone (April and May 2027)
 
 | Version | Contents | Ready when |
 |---|---|---|
