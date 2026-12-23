@@ -151,7 +151,7 @@ Measured with TypeScript 5.9 on 20 December 2026. The code was reorganized after
 - **Encore** if you want your cloud infrastructure created from code.
 - **Hono or Elysia** if you need WebSockets, which Wayu does not have yet.
 
-Also missing: helpers for cookies, redirects and file uploads, rate limiting, sessions, an outbox, and Kafka and NATS brokers. [Help is welcome](CONTRIBUTING.md).
+Also missing: helpers for cookies, redirects and file uploads, rate limiting, sessions, an outbox, and brokers for Kafka, NATS and RabbitMQ. [Help is welcome](CONTRIBUTING.md).
 
 ## What comes next
 
@@ -159,7 +159,7 @@ Also missing: helpers for cookies, redirects and file uploads, rate limiting, se
 |---|---|
 | 0.2 | Faster on Node and Bun, helpers for status codes, redirects, cookies and file uploads, then Kafka |
 | 0.3 | An outbox on PostgreSQL, so no event is lost |
-| 0.4 | WebSockets, JWT, rate limits |
+| 0.4 | WebSockets, JWT, rate limits, then NATS and RabbitMQ |
 | 0.5 | Website and Kubernetes tests in CI |
 
 The tasks are in [PLAN.md](PLAN.md), and the release rules in [docs/VERSIONS.md](docs/VERSIONS.md).

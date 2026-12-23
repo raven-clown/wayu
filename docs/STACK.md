@@ -30,6 +30,8 @@ Nothing but Wayu. `dependencies` is empty and stays empty.
 | `@platformatic/kafka` | `wayux/kafka` (0.2) | 2.23 | Plain JavaScript, so no compiler in Alpine images. `kafkajs` has no new releases |
 | `pg` | `wayux/postgres` (0.3) | 8.23 | The common choice. We only need `query` and `connect` |
 | `crossws` | `wayux/ws` (0.4) | 0.4 | One API for all runtimes |
+| `@nats-io/transport-node`, `@nats-io/jetstream` | `wayux/nats` (0.4) | 3.5 | The official client, in plain JavaScript |
+| `rabbitmq-client` | `wayux/rabbit` (0.4) | 5.2 | No dependencies of its own. Plan B is `amqplib` |
 | `zod`, `valibot`, `arktype` | instead of `t` | 4.6, 1.6, 3.0 | They all speak Standard Schema |
 
 ## What contributors use

@@ -16,6 +16,8 @@ Take the first open task, finish it in one commit, tick it, and repeat. Skip a t
 | Main rivals | Encore and NestJS | Encore can split services too, but with its own tools. Wayu is only an npm package |
 | Packages | One package with separate entry points, such as `wayux/kafka` | One person can look after it |
 | Kafka client | `@platformatic/kafka`, with `@confluentinc/kafka-javascript` as plan B | Plain JavaScript, no compiler in Alpine images, still maintained |
+| Brokers | Kafka in 0.2, NATS JetStream and RabbitMQ in 0.4. All pass the same tests | Changing the broker is one line, so each one has to behave the same or say where it does not |
+| Order of events | The key belongs to the event: `event(name, data, { key: 'id' })` | A key given on each publish is easy to forget, and then the order breaks in silence |
 | WebSockets | `crossws` as an optional peer | One API for all runtimes |
 | Outbox | PostgreSQL only at first | One that works well is better than three |
 | `Broker` change | Once, in M1-2, for both M1 and M2 | People with their own broker change it once |
@@ -56,7 +58,8 @@ Take the first open task, finish it in one commit, tick it, and repeat. Skip a t
 - [ ] M1-5 `kafkaBroker`
 - [ ] M1-6 Rebalance and shutdown
 - [ ] M1-7 Kill the consumers
-- [ ] M1-8 Docs
+- [ ] M1-8 Speed of events
+- [ ] M1-9 Docs
 
 ### M2: no lost events, v0.3, 15 February to 7 March ([details](plans/m2.md))
 - [ ] M2-1 `transaction` and tables
@@ -74,12 +77,18 @@ Take the first open task, finish it in one commit, tick it, and repeat. Skip a t
 - [ ] M3-6 `rateLimit`
 - [ ] M3-7 Limit running requests
 
-### M4: ready for everyone, v0.5, 29 March to 18 April ([details](plans/m4.md))
+### N: NATS and RabbitMQ, v0.4, 29 March to 11 April ([details](plans/brokers.md))
+- [ ] N-1 Try both clients
+- [ ] N-2 `natsBroker`
+- [ ] N-3 `rabbitBroker`
+- [ ] N-4 Kill, measure, explain
+
+### M4: ready for everyone, v0.5, 12 April to 2 May ([details](plans/m4.md))
 - [ ] M4-1 Check the code in the docs
 - [ ] M4-2 Website
 - [ ] M4-3 Real Kubernetes in CI
 - [ ] M4-4 New benchmarks, with Encore
-- [ ] M4-5 Twelve good first issues
+- [ ] M4-5 Ten good first issues
 
 Versions and betas are in [docs/VERSIONS.md](docs/VERSIONS.md).
 
