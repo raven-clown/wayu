@@ -1,18 +1,20 @@
 // Time Wayu needs per request, without a network. Lower is better.
-//   npm run build && node benchmarks/overhead.mjs [dist folder]
+//   npm run build && node benchmarks/overhead.mjs [dist folder] [--json]
 // core: app.handle. web: app.fetch as Bun, Deno and Workers call it, see benchmarks/README.md.
 // node: the Node handler with stand-in req and res.
 import { EventEmitter } from 'node:events'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const dist = process.argv[2]
-  ? pathToFileURL(resolve(process.argv[2])).href
+const isJson = process.argv.includes('--json')
+const folder = process.argv.slice(2).find((arg) => arg !== '--json')
+const dist = folder
+  ? pathToFileURL(resolve(folder)).href
   : new URL('../dist', import.meta.url).href
 const { createApp, route, t } = await import(`${dist}/index.js`)
 const { toNodeHandler } = await import(`${dist}/runtime/node.js`)
 
-const ROUNDS = 8
+const ROUNDS = Number(process.env.ROUNDS ?? 8)
 const CALLS = 100_000
 const User = t.object({ id: t.int(), name: t.string() })
 const NewUser = { name: t.string(), age: t.int(), tags: t.array(t.string()) }
@@ -49,11 +51,16 @@ for (const one of CASES) {
   const node = await best(() => runOnNode(one))
   rows.push({ case: one.name, core, web, node })
 }
-console.log(`${typeof Bun === 'undefined' ? `Node ${process.version}` : `Bun ${Bun.version}`}`)
-console.log('microseconds per request: core / web / node')
-for (const row of rows) {
-  const cells = [row.core, row.web, row.node].map((value) => value.toFixed(2).padStart(6))
-  console.log(`${row.case.padEnd(5)} ${cells.join(' ')}`)
+if (isJson) console.log(JSON.stringify(rows))
+else print()
+
+function print() {
+  console.log(`${typeof Bun === 'undefined' ? `Node ${process.version}` : `Bun ${Bun.version}`}`)
+  console.log('microseconds per request: core / web / node')
+  for (const row of rows) {
+    const cells = [row.core, row.web, row.node].map((value) => value.toFixed(2).padStart(6))
+    console.log(`${row.case.padEnd(5)} ${cells.join(' ')}`)
+  }
 }
 
 /** The best of several rounds, in microseconds per call. */

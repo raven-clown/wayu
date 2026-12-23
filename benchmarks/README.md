@@ -20,6 +20,22 @@ It prints microseconds per request for three paths:
 
 Lower is better. Use it before and after a change. It runs on any machine.
 
+## The speed check in CI
+
+A pull request that changes `src/` is timed against `main`, on Node and Bun. To do the same on your machine, build both and give the two `dist` folders:
+
+```sh
+node benchmarks/compare.mjs ../main/dist dist        # add bun to run it on Bun
+```
+
+It runs `overhead.mjs` 5 times for each build, in turns. A path is slower when both its fastest and its middle run take more than 5% and more than 0.05 microseconds longer. A slower path is measured again, and the check fails only when it is slower both times.
+
+Why so careful: we timed the same code against itself, 40 pairs of runs on Bun and 16 on Node, on Windows. With only the fastest run and the 5% rule, more than half of the checks would fail. With these rules it is less than 1 in 100, and a GET that gets 0.25 microseconds slower was still found every time. The exception is `web` on Node. Node's own `Request` takes most of that time, so only a loss of about 1 microsecond shows.
+
+The job summary also shows requests per second for both. Those numbers never fail the check, because the machines are shared.
+
+The check does not block a merge. If a fix has to cost some speed, say why in the pull request.
+
 ## Requests per second
 
 Needs Linux or WSL with `wrk`, `taskset` and at least 2 CPU cores.
@@ -56,4 +72,6 @@ node gen.mjs 300
 |---|---|
 | `wayu.mjs`, `fastify.mjs`, `hono.mjs`, `elysia1.mjs`, `elysia2.mjs`, `express.mjs`, `koa.mjs`, `nest.ts` | The same three routes in each framework |
 | `post.lua` | The POST body for `wrk` |
+| `overhead.mjs`, `compare.mjs` | Time per request, for one build or for two |
+| `run.sh`, `table.mjs` | Requests per second, and a table of them: `bash run.sh node wayu fastify \| node ../table.mjs` |
 | `gen.mjs` | Makes typed apps with many routes, for type check time |

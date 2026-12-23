@@ -33,7 +33,7 @@ Take the first open task, finish it in one commit, tick it, and repeat. Skip a t
 
 ### S: the fastest, v0.2, 28 December to 10 January ([details](plans/speed.md))
 - [x] S-1 Measure where the time goes
-- [ ] S-2 A speed check in CI
+- [x] S-2 A speed check in CI
 - [ ] S-3 Clean and write a reply in one pass
 - [ ] S-4 Node: fewer objects per request
 - [ ] S-5 Web runtimes: less work per request
