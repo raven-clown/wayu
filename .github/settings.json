@@ -95,7 +95,7 @@
     {
       "name": "needs star",
       "color": "e4e669",
-      "description": "Reviewed and merged after the author stars the repository"
+      "description": "Merged after the author stars the repository"
     }
   ],
   "rulesets": [

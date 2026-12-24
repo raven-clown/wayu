@@ -12,7 +12,7 @@ On Windows, use WSL for the tests that kill processes.
 
 ## Your first change
 
-1. Star the repository, pick an open issue without an assignee, and comment `/take` at the start of your comment. A bot assigns it to you. Comment `/drop` if you stop. You can hold 2 open issues at a time.
+1. Pick an open issue without an assignee, and comment `/take` at the start of your comment. A bot assigns it to you. Comment `/drop` if you stop. You can hold 2 open issues at a time.
 2. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), about 5 minutes.
 3. Write a test that fails. Make it pass.
 4. Run `npm run format`, then `npm run verify`.
@@ -29,7 +29,7 @@ Questions are welcome in any English. Nobody minds mistakes.
 | `medium` | About a day. Touches a few files and needs new tests |
 | `hard` | Several days. Read the linked part of [PLAN.md](PLAN.md) and ask in the issue before you start |
 
-An issue that names a task from the plan, such as `D-2`, follows the details of that task. Pull requests are reviewed after you star the repository.
+An issue that names a task from the plan, such as `D-2`, follows the details of that task. Your first pull request needs no star. After it is merged, please star the repository before the next one is merged.
 
 ## Good things to build
 

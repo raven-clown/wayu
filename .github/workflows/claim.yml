@@ -1,6 +1,7 @@
 # Comment /take on an issue to get it assigned, or /drop to give it back.
-# Only people who starred the repository get an issue. Pull requests from outside are checked on a
-# schedule: one welcome comment, and the "needs star" label until the author stars the repository.
+# Pull requests from outside are checked on a schedule and get one welcome comment. The first one
+# needs no star. Once an author has a merged one, the next get the "needs star" label and one
+# request, until they star.
 name: Claim
 on:
   issue_comment: { types: [created] }
@@ -17,7 +18,7 @@ jobs:
       (startsWith(github.event.comment.body, '/take') || startsWith(github.event.comment.body, '/drop'))
     # One command per issue at a time, so two people cannot take the same issue.
     concurrency: { group: "claim-issue-${{ github.event.issue.number }}" }
-    # Runs no code from the repository. It reads what the commenter starred and writes one comment.
+    # Runs no code from the repository. It assigns the commenter and writes one comment.
     permissions: { issues: write }
     env:
       GH_TOKEN: ${{ github.token }}
@@ -38,18 +39,6 @@ jobs:
           case "$cmd" in /take|/drop) ;; *) exit 0 ;; esac
           say() { gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$1" >/dev/null; }
           has() { grep -qxF "$LOGIN" <<<"$1"; }
-          # The Actions token may not list stargazers, but it may read what a user starred.
-          # Newest stars first, at most 10 pages. Returns 2 when GitHub fails.
-          starred() {
-            local page list
-            for page in 1 2 3 4 5 6 7 8 9 10; do
-              list=$(gh api "users/$1/starred?per_page=100&sort=created&direction=desc&page=$page" \
-                --jq '.[].full_name | ascii_downcase') || return 2
-              if grep -qxF "${REPO,,}" <<<"$list"; then return 0; fi
-              [ "$(grep -c . <<<"$list" || true)" -eq 100 ] || return 1
-            done
-            return 1
-          }
           assignees=$(gh api "repos/$REPO/issues/$NUMBER" --jq '.assignees[].login')
           mine=0
           if has "$assignees"; then mine=1; fi
@@ -68,16 +57,6 @@ jobs:
           case "$ROLE" in
             OWNER|MEMBER|COLLABORATOR) ;;
             *)
-              found=0
-              starred "$LOGIN" || found=$?
-              if [ "$found" = 2 ]; then
-                say "@$LOGIN the bot could not read GitHub just now. Please comment \`/take\` again in a few minutes."
-                exit 1
-              fi
-              if [ "$found" != 0 ]; then
-                say "@$LOGIN please star the repository first, then comment \`/take\` again. Stars help other people find Wayu."
-                exit 0
-              fi
               held=$(gh api --paginate "repos/$REPO/issues?assignee=$LOGIN&state=open&per_page=100" \
                 --jq '.[] | select(.pull_request == null) | .number')
               open=$(printf '%s' "$held" | grep -c . || true)
@@ -105,16 +84,22 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
+      # Hidden in the comments, so nothing is said twice.
       MARK: "<!-- claim:welcome -->"
+      ASKED: "<!-- claim:star -->"
       CONTRIBUTING: https://github.com/${{ github.repository }}/blob/main/CONTRIBUTING.md
     steps:
       - shell: bash
         run: |
+          # Read before the open ones, or one that is merged in between would count against itself.
+          merged=$(gh api --paginate "repos/$REPO/pulls?state=closed&per_page=100" --jq '.[]
+            | select(.merged_at != null) | .user.login')
           prs=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[]
             | select(.user.type != "Bot")
             | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not)
             | "\(.number) \(.user.login) \([.labels[].name] | index("needs star") != null)"')
-          # Same as in the issue job: newest stars first, at most 10 pages, 2 when GitHub fails.
+          # The Actions token may not list stargazers, but it may read what a user starred.
+          # Newest stars first, at most 10 pages. Returns 2 when GitHub fails.
           starred() {
             local page list
             for page in 1 2 3 4 5 6 7 8 9 10; do
@@ -128,21 +113,26 @@ jobs:
           # One pull request that fails, such as a locked one, must not stop the others.
           check() {
             local number=$1 login=$2 labeled=$3 said found=0
-            said=$(gh api --paginate "repos/$REPO/issues/$number/comments?per_page=100" --jq ".[]
-              | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$MARK\"))) | .id") || return 1
-            # Settled: welcomed, and the author had starred. Costs no more calls.
-            if [ -n "$said" ] && [ "$labeled" = false ]; then return 0; fi
-            starred "$login" || found=$?
+            said=$(gh api --paginate "repos/$REPO/issues/$number/comments?per_page=100" --jq '.[]
+              | select(.user.login == "github-actions[bot]") | .body | scan("<!-- claim:[a-z]+ -->")') || return 1
+            # A first pull request is fine without a star, so only the others are looked up.
+            if grep -qxF "$login" <<<"$merged"; then starred "$login" || found=$?; fi
             if [ "$found" = 2 ]; then return 1; fi
-            if [ "$found" = 0 ] && [ "$labeled" = true ]; then
-              gh api -X DELETE "repos/$REPO/issues/$number/labels/needs%20star" >/dev/null || return 1
-            elif [ "$found" != 0 ] && [ "$labeled" = false ]; then
-              gh api "repos/$REPO/issues/$number/labels" -f "labels[]=needs star" >/dev/null || return 1
-            fi
-            [ -z "$said" ] || return 0
-            local msg="$MARK"$'\n'"@$login thanks for the pull request. [CONTRIBUTING.md]($CONTRIBUTING) has the checklist."
-            if [ "$found" != 0 ]; then
-              msg+=$'\n\n'"Please star the repository. Pull requests are reviewed and merged after a star."
+            local msg="$MARK"$'\n'"@$login"
+            # Welcomed before, when it was still a first one.
+            if ! grep -qxF "$MARK" <<<"$said"; then msg+=" thanks for the pull request."; fi
+            if [ "$found" = 0 ]; then
+              if [ "$labeled" = true ]; then
+                gh api -X DELETE "repos/$REPO/issues/$number/labels/needs%20star" >/dev/null || return 1
+              fi
+              if grep -qxF "$MARK" <<<"$said"; then return 0; fi
+              msg+=" [CONTRIBUTING.md]($CONTRIBUTING) has the checklist."
+            else
+              if [ "$labeled" = false ]; then
+                gh api "repos/$REPO/issues/$number/labels" -f "labels[]=needs star" >/dev/null || return 1
+              fi
+              if grep -qxF "$ASKED" <<<"$said"; then return 0; fi
+              msg="$ASKED"$'\n'"$msg You already have a merged pull request here, so please star the repository. This one is merged after a star."
             fi
             gh api "repos/$REPO/issues/$number/comments" -f body="$msg" >/dev/null || return 1
             echo "commented on #$number"
