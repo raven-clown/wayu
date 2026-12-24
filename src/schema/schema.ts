@@ -21,6 +21,9 @@ export interface Validation {
   coerce: boolean
 }
 
+/** Enough to fix a mistake. More would make the answer far bigger than the request. */
+export const MAX_ISSUES = 100
+
 export type Validate<T> = (value: unknown, v: Validation) => T
 
 export interface Schema<I = unknown, O = I> extends StandardSchema<I, O> {
@@ -69,6 +72,9 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** Drops keys that are not declared. */
 export function objectSchema(shape: Shape): Schema<Record<string, unknown>> {
   const fields = Object.entries(shape).map(([key, like]) => ({ key, schema: toSchema(like) }))
+  // Names such as `constructor`. What every object has there does not count as sent.
+  const inherited: any = Object.prototype
+  const mayInherit = fields.some((f) => f.key in inherited)
   const required = fields.filter((f) => !f.schema.optional).map((f) => f.key)
   const json: JsonSchema = {
     type: 'object',
@@ -79,7 +85,8 @@ export function objectSchema(shape: Shape): Schema<Record<string, unknown>> {
     if (!isRecord(input)) return issue(v, 'must be an object')
     const out: Record<string, unknown> = {}
     for (const { key, schema } of fields) {
-      const value = input[key]
+      let value = input[key]
+      if (mayInherit && value === inherited[key]) value = undefined
       if (value === undefined && !schema.optional) {
         v.issues.push({ path: [key], message: 'is required' })
         continue
@@ -104,18 +111,23 @@ export function toSchema(like: SchemaLike): Schema<any, any> {
   return found
 }
 
-const isOurs = (like: SchemaLike): like is Schema<any, any> =>
+export const isOurs = (like: SchemaLike): like is Schema<any, any> =>
   isSchema(like) && 'run' in like && 'json' in like
+
+/** Nobody waits for the result, so its failure must not become an unhandled rejection. */
+const forget = (result: Promise<unknown>) => void result.catch(() => {})
 
 function adapt(schema: AnySchema): Schema<any, any> {
   const { vendor, validate } = schema['~standard']
   const accepts = validate(undefined)
+  if (accepts instanceof Promise) forget(accepts)
   const optional = !(accepts instanceof Promise) && !accepts.issues
   return defineSchema(
     jsonOf(schema),
     (value, v) => {
       const result = validate(value)
       if (result instanceof Promise) {
+        forget(result)
         throw new TypeError(`${vendor}: async validation belongs in the handler`)
       }
       if (!result.issues) return result.value

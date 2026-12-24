@@ -72,3 +72,18 @@ test('Redis: replicas share work, a dead process is taken over, a slow one is no
   await bus.broker.close()
   redis.disconnect()
 })
+
+test('Redis: any takeover time works, also an odd one', { skip: !url }, async () => {
+  const redis = new Redis(url!)
+  await redis.flushall()
+  const bus = createBus(redisBroker(redis, { takeover: 125 }))
+  const seen: number[] = []
+  const app = createApp({
+    bus,
+    modules: [defineModule('odd', { consumers: [on(Placed, ({ id }) => void seen.push(id))] })],
+  })
+  await app.start()
+  await bus.publish(Placed, { id: 1 })
+  await until(() => seen.length === 1, 2000)
+  await app.stop()
+})

@@ -93,6 +93,8 @@ await bus.publish(OrderPaid, { id: '42' })
 
 Every module gets its own copy of an event, and replicas of a module share the work. Failed events are retried, then kept in `events:<event>.dead.<consumer>`.
 
+An event travels as JSON and is checked again when it arrives, so its schema has to accept its own result. `z.coerce.date()` works, and `publish` refuses data that the consumer could not read. A transform runs on both sides, so it must leave its own result as it is.
+
 Delivery is **at least once**, so a handler can run twice. Use `info.id` to skip work already done. Saving to a database and publishing are two steps: if you cannot lose an event between them, use an outbox table. Wayu does not include one yet.
 
 The full example is in [`examples/shop`](examples/shop).
@@ -107,7 +109,7 @@ The full example is in [`examples/shop`](examples/shop).
 | `/readyz` | Readiness. Runs each module's `ready` and checks the broker |
 | `/metrics` | Prometheus: request times by route pattern, events handled, memory |
 
-On SIGTERM the app turns not ready, keeps serving for 5 seconds while load balancers catch up, finishes running requests and events, then exits with 0. Trace context (W3C `traceparent`) follows calls made with `from: c` and events. Manifests are in [`examples/shop/k8s`](examples/shop/k8s).
+On SIGTERM the app turns not ready, keeps serving for 5 seconds while load balancers catch up, finishes running requests and events, then exits with 0. A stream that is still open after `grace` (20 seconds) is cut. Trace context (W3C `traceparent`) follows calls made with `from: c` and events. Manifests are in [`examples/shop/k8s`](examples/shop/k8s).
 
 ## Benchmarks
 
@@ -149,7 +151,7 @@ Measured with TypeScript 5.9 on 20 December 2026. The code was reorganized after
 - **Encore** if you want your cloud infrastructure created from code.
 - **Hono or Elysia** if you need WebSockets, which Wayu does not have yet.
 
-Also missing: helpers for cookies, redirects and file uploads, rate limiting, sessions, an outbox, and Kafka and NATS brokers. [Help is welcome](CONTRIBUTING.md).
+Also missing: helpers for cookies, redirects and file uploads, rate limiting, sessions, an outbox, and brokers for Kafka, NATS and RabbitMQ. [Help is welcome](CONTRIBUTING.md).
 
 ## What comes next
 
@@ -157,7 +159,7 @@ Also missing: helpers for cookies, redirects and file uploads, rate limiting, se
 |---|---|
 | 0.2 | Faster on Node and Bun, helpers for status codes, redirects, cookies and file uploads, then Kafka |
 | 0.3 | An outbox on PostgreSQL, so no event is lost |
-| 0.4 | WebSockets, JWT, rate limits |
+| 0.4 | WebSockets, JWT, rate limits, then NATS and RabbitMQ |
 | 0.5 | Website and Kubernetes tests in CI |
 
 The tasks are in [PLAN.md](PLAN.md), and the release rules in [docs/VERSIONS.md](docs/VERSIONS.md).

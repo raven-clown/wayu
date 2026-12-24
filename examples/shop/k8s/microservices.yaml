@@ -12,7 +12,7 @@ spec:
       annotations:
         { prometheus.io/scrape: "true", prometheus.io/port: "9090", prometheus.io/path: /metrics }
     spec:
-      terminationGracePeriodSeconds: 30 # 5 s drain + 20 s for running work, with room to spare
+      terminationGracePeriodSeconds: 30 # 5 s drain + 20 s for running work + 3 s to stop modules
       securityContext:
         { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
       containers:
@@ -56,7 +56,7 @@ spec:
       annotations:
         { prometheus.io/scrape: "true", prometheus.io/port: "9090", prometheus.io/path: /metrics }
     spec:
-      terminationGracePeriodSeconds: 30 # 5 s drain + 20 s for running work, with room to spare
+      terminationGracePeriodSeconds: 30 # 5 s drain + 20 s for running work + 3 s to stop modules
       securityContext:
         { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
       containers:

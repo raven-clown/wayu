@@ -10,7 +10,7 @@ import { finish, problemReply } from '../http/reply.ts'
 import { flatten, type RouteItem, type RouteOf } from '../http/route.ts'
 import type { AnyRoute } from '../http/route-types.ts'
 import { Router } from '../http/router.ts'
-import { toResponse, WebSource } from '../http/web.ts'
+import { discard, toResponse, WebSource } from '../http/web.ts'
 import { createLifecycle, type Readiness } from './lifecycle.ts'
 import type { Module } from './module.ts'
 import { docRoutes, type OpenApiInfo, openapi } from './openapi.ts'
@@ -57,6 +57,8 @@ export interface App<R extends AnyRoute = AnyRoute> {
   readonly stop: () => Promise<void>
   readonly ready: () => Promise<Readiness>
   /** @internal */ readonly _watch: Watch
+  /** @internal Reports a reply that could not be sent and gives the plain 500 to send instead. */
+  readonly _unsendable: (error: unknown, source: Source, refused: Reply) => Reply
   readonly _route?: R
 }
 
@@ -108,9 +110,8 @@ export function createApp<
 
   const recover = (c: Context, error: unknown): Maybe<Reply> => {
     if (!(error instanceof Fail)) report(error, c)
-    // It described the answer that failed.
-    if (c._headers) delete c._headers['content-type']
     const fail = error instanceof Fail ? error : internalError()
+    if (c._headers) dropAnswerHeaders(c._headers, fail)
     // `finish` forgets its hooks, so a failing hook gets here once at most.
     try {
       const done = finish(c, problemReply(fail))
@@ -132,19 +133,55 @@ export function createApp<
     return isPromise(reply) ? reply.then(done) : done(reply)
   }
 
+  // A reply the runtime refuses, such as a status of 99 or a header an after hook broke.
+  const unsendable = (error: unknown, source: Source, { body }: Reply): Reply => {
+    if (body instanceof ReadableStream) discard(body)
+    report(error, new Context(source))
+    return problemReply(internalError())
+  }
+
   return {
     routes,
     handle,
     fetch(request) {
-      const reply = handle(new WebSource(request))
-      return isPromise(reply)
-        ? reply.then((r) => toResponse(r, request.method))
-        : toResponse(reply, request.method)
+      const source = new WebSource(request)
+      const send = (reply: Reply) => {
+        try {
+          return toResponse(reply, request.method)
+        } catch (error) {
+          return toResponse(unsendable(error, source, reply), request.method)
+        }
+      }
+      const reply = handle(source)
+      return isPromise(reply) ? reply.then(send) : send(reply)
     },
+    _unsendable: unsendable,
     openapi: (info) => openapi(routes, info ?? (docs || undefined)),
     ...lifecycle,
     _watch: watch,
   }
+}
+
+const ANSWER_HEADERS = [
+  'content-type',
+  'content-length',
+  'content-encoding',
+  'content-disposition',
+  'content-language',
+  'content-range',
+  'etag',
+  'last-modified',
+  'expires',
+]
+
+/** These described the answer that failed, not the error sent in its place. */
+function dropAnswerHeaders(headers: Reply['headers'], { status }: Fail) {
+  const range = headers['content-range']
+  for (const name of ANSWER_HEADERS) delete headers[name]
+  // A 416 uses it to say how long the whole thing is.
+  if (range && status === 416) headers['content-range'] = range
+  // A declared error may be cached on purpose. A crash never is.
+  if (status === 500 && headers['cache-control']) headers['cache-control'] = 'no-store'
 }
 
 /** Groups a module's routes under its name in the docs. */

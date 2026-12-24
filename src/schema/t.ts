@@ -3,10 +3,12 @@ import {
   isRecord,
   issue,
   type JsonSchema,
+  MAX_ISSUES,
   objectSchema,
   runChild,
   type Schema,
   toSchema,
+  type Validation,
   validation,
 } from './schema.ts'
 import type { In, Out, SchemaLike, Shape, ShapeIn, ShapeOut } from './standard.ts'
@@ -17,7 +19,8 @@ const FORMATS = {
   'date-time': /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/,
   date: /^\d{4}-\d\d-\d\d$/,
 } as const
-const NUMERIC = /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
+// Each digit can match in one place only, so a long wrong value is refused in one pass.
+const NUMERIC = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
 export interface StringOptions {
   min?: number
@@ -41,7 +44,8 @@ function string(options: StringOptions = {}): Schema<string> {
     type: 'string',
     ...(min && { minLength: min }),
     ...(max !== Infinity && { maxLength: max }),
-    ...(pattern && { pattern: pattern.source }),
+    // JSON Schema has no flags. With "i" or "s" the pattern would refuse what we accept.
+    ...(pattern && /^d?u?$/.test(pattern.flags) && { pattern: pattern.source }),
     ...(format && { format }),
   }
   return defineSchema(json, (value, v) => {
@@ -117,7 +121,11 @@ function array<S extends SchemaLike>(
     if (!Array.isArray(list)) return issue(v, 'must be a list')
     if (list.length < min) return issue(v, `must have at least ${min} items`)
     if (list.length > max) return issue(v, `must have at most ${max} items`)
-    return list.map((x, i) => runChild(inner, x, v, i))
+    const out: any[] = []
+    for (let i = 0; i < list.length && v.issues.length < MAX_ISSUES; i++) {
+      out.push(runChild(inner, list[i], v, i))
+    }
+    return out
   })
 }
 
@@ -134,6 +142,7 @@ function record<S extends SchemaLike>(
     if (!isRecord(input)) return issue(v, 'must be an object')
     const out: Record<string, any> = {}
     for (const key of Object.keys(input)) {
+      if (v.issues.length >= MAX_ISSUES) break
       // Setting this key would change the object itself.
       if (key === '__proto__') v.issues.push({ path: [key], message: 'is not allowed' })
       else out[key] = runChild(inner, input[key], v, key)
@@ -146,20 +155,30 @@ function union<const S extends readonly [SchemaLike, SchemaLike, ...SchemaLike[]
   ...options: S
 ): Schema<In<S[number]>, Out<S[number]>> {
   const inner = options.map(toSchema)
-  return defineSchema({ anyOf: inner.map((s) => s.json) }, (value, v) => {
+  const run = (value: unknown, v: Validation) => {
     for (const schema of inner) {
       const attempt = validation(v.coerce)
       const out = schema.run(value, attempt)
       if (!attempt.issues.length) return out as any
     }
     return issue(v, 'does not match any allowed type')
-  })
+  }
+  const json = { anyOf: inner.map((s) => s.json) }
+  return defineSchema(
+    json,
+    run,
+    inner.some((s) => s.optional),
+  )
 }
 
 function nullable<S extends SchemaLike>(schema: S): Schema<In<S> | null, Out<S> | null> {
   const inner = toSchema(schema)
   const json = { anyOf: [inner.json, { type: 'null' }] }
-  return defineSchema(json, (value, v) => (value === null ? null : (inner.run(value, v) as any)))
+  return defineSchema(
+    json,
+    (value, v) => (value === null ? null : (inner.run(value, v) as any)),
+    inner.optional,
+  )
 }
 
 /** `t.optional(t.int(), 1)` fills in 1 when the value is missing. */
@@ -182,7 +201,8 @@ function optional(schema: SchemaLike, fallback?: unknown): Schema<any, any> {
 
 const isObject = (value: unknown) => typeof value === 'object' && value !== null
 
-const unknown = (): Schema<unknown> => defineSchema({}, (value) => value)
+// Optional, because a missing key is "unknown" too. The types say the same.
+const unknown = (): Schema<unknown> => defineSchema({}, (value) => value, true)
 
 export const t = {
   string,

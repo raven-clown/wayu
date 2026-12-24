@@ -5,8 +5,14 @@ import type { App } from '../app/app.ts'
 import { isPromise } from '../base/promise.ts'
 import type { Reply, Source } from '../http/context.ts'
 import { Fail, tooLarge } from '../http/errors.ts'
-import { isEmpty, join } from '../http/web.ts'
+import { problemReply } from '../http/reply.ts'
+import { discard, isEmpty, join } from '../http/web.ts'
 import type { Listener } from './listener.ts'
+
+const HOST = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{0,5})?$/i
+const ALREADY_READ =
+  'Something read the request body before the route did, such as express.json() or a middleware'
+const cutShort = () => new Fail('invalid_request', 400, 'The body was cut short')
 
 // Reads Node's own objects. Building a Request for every call is far slower.
 class NodeSource implements Source {
@@ -15,20 +21,16 @@ class NodeSource implements Source {
   #request: Request | undefined
   #abort: AbortController | undefined
 
-  constructor(input: IncomingMessage, output: ServerResponse) {
+  readonly target: string
+
+  constructor(input: IncomingMessage, output: ServerResponse, target: string) {
     this.#in = input
     this.#out = output
+    this.target = target
   }
 
   get method() {
     return this.#in.method!
-  }
-
-  get target() {
-    const url = this.#in.url!
-    if (url.startsWith('/')) return url
-    const { pathname, search } = new URL(url, 'http://localhost') // "http://host/path" or "*"
-    return pathname + search
   }
 
   get ip() {
@@ -62,6 +64,9 @@ class NodeSource implements Source {
   bytes(limit: number) {
     const input = this.#in
     if (Number(input.headers['content-length']) > limit) return Promise.reject(tooLarge(limit))
+    // None of the events below would come any more.
+    if (input.readableEnded) return Promise.reject(new Error(ALREADY_READ))
+    if (input.destroyed) return Promise.reject(cutShort())
     return new Promise<Uint8Array>((resolve, reject) => {
       const chunks: Uint8Array[] = []
       let size = 0
@@ -73,7 +78,7 @@ class NodeSource implements Source {
       }
       input.on('data', onData)
       input.once('end', () => resolve(join(chunks, size)))
-      input.once('error', () => reject(new Fail('invalid_request', 400, 'The body was cut short')))
+      input.once('error', () => reject(cutShort()))
     })
   }
 
@@ -82,7 +87,11 @@ class NodeSource implements Source {
     const raw = this.#in.rawHeaders
     for (let i = 0; i < raw.length; i += 2) headers.append(raw[i]!, raw[i + 1]!)
     const hasBody = this.method !== 'GET' && this.method !== 'HEAD'
-    return new Request(`http://${this.#in.headers.host ?? 'localhost'}${this.target}`, {
+    const host = this.#in.headers.host || 'localhost'
+    // Anything else could move the path, so the URL would not be the one that was routed.
+    const isHost = HOST.test(host) && URL.canParse(`http://${host}`)
+    if (!isHost) throw new Fail('invalid_request', 400, 'The Host header is not valid')
+    return new Request(`http://${host}${this.target}`, {
       method: this.method,
       headers,
       signal: this.signal,
@@ -97,9 +106,11 @@ function send(reply: Reply, input: IncomingMessage, out: ServerResponse, isDrain
   if (isDraining || hasUnreadBody(input)) headers.connection = 'close'
 
   if (reply.body instanceof ReadableStream) {
+    // A Response can be sent once. Checked before the head goes out, so it can still be a 500.
+    if (body && reply.body.locked) throw new TypeError('The body of this reply was already used')
     out.writeHead(status, headers)
     if (body) return void pipe(reply.body, out)
-    void reply.body.cancel()
+    discard(reply.body)
     return void out.end()
   }
   if (status !== 204 && status !== 304) {
@@ -147,16 +158,42 @@ function writable(out: ServerResponse): Promise<void> {
   })
 }
 
+/** Path and query of a request line. Null when Node let through a target that is no URL. */
+function targetOf(url: string): string | null {
+  if (url.startsWith('/')) return url
+  try {
+    const { pathname, search } = new URL(url, 'http://localhost') // "http://host/path" or "*"
+    return pathname + search
+  } catch {
+    return null
+  }
+}
+
+const BAD_TARGET = new Fail('invalid_request', 400, 'The request target is not valid')
+
 /** For use inside an existing Node server, Express or Fastify. */
 export const toNodeHandler =
   (app: App<any>, isDraining = () => false) =>
   (input: IncomingMessage, out: ServerResponse): void => {
-    const reply = app.handle(new NodeSource(input, out))
-    if (isPromise(reply)) {
-      reply.then((r) => send(r, input, out, isDraining())).catch(() => out.destroy())
-    } else {
-      send(reply, input, out, isDraining())
+    const target = targetOf(input.url!)
+    if (target === null) return void send(problemReply(BAD_TARGET), input, out, true)
+    const source = new NodeSource(input, out, target)
+    // Node refuses some replies, such as a status of 99. That must not stop the process.
+    const deliver = (reply: Reply) => {
+      try {
+        send(reply, input, out, isDraining())
+      } catch (error) {
+        const instead = app._unsendable(error, source, reply)
+        if (out.headersSent) return void out.destroy()
+        // Inside Express, Node may have kept part of the reply it refused.
+        for (const name of Object.keys(reply.headers)) out.removeHeader(name)
+        out.statusMessage = ''
+        send(instead, input, out, isDraining())
+      }
     }
+    const reply = app.handle(source)
+    if (isPromise(reply)) reply.then(deliver).catch(() => out.destroy())
+    else deliver(reply)
   }
 
 export function listenOnNode(app: App<any>, port: number, hostname?: string): Promise<Listener> {
@@ -187,7 +224,8 @@ export function listenOnNode(app: App<any>, port: number, hostname?: string): Pr
   return new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, hostname, () => {
-      resolve({ port: (server.address() as AddressInfo).port, drain, close })
+      const { port } = server.address() as AddressInfo
+      resolve({ port, drain, close, cut: () => server.closeAllConnections() })
     })
   })
 }

@@ -21,7 +21,7 @@ interface Meta {
 
 /** Checks the data and wraps it for sending. */
 export function seal(type: EventType, data: unknown, { id, source, parent }: Meta): string {
-  const envelope: Envelope = {
+  const head: Omit<Envelope, 'data'> = {
     specversion: '1.0',
     id,
     source,
@@ -29,9 +29,22 @@ export function seal(type: EventType, data: unknown, { id, source, parent }: Met
     time: new Date().toISOString(),
     datacontenttype: 'application/json',
     traceparent: nextSpan(parent),
-    data: checkEvent(type, data),
   }
-  return JSON.stringify(envelope)
+  const wire = wireOf(type, data)
+  const text = JSON.stringify(head)
+  return wire === undefined ? text : `${text.slice(0, -1)},"data":${wire}}`
+}
+
+/** The clean data as JSON. The consumer checks it again, so it has to pass there too. */
+function wireOf(type: EventType, data: unknown): string | undefined {
+  const wire = JSON.stringify(checkEvent(type, data))
+  try {
+    checkEvent(type, wire === undefined ? undefined : JSON.parse(wire))
+  } catch (cause) {
+    const reason = `Event "${type.name}" cannot be read by its consumers, because its schema refuses its own result as JSON`
+    throw new TypeError(`${reason}: ${(cause as Error).message}`, { cause })
+  }
+  return wire
 }
 
 interface Opened {

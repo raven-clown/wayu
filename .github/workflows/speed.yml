@@ -1,0 +1,42 @@
+# Fails when a pull request makes Wayu slower than main. See benchmarks/README.md
+name: Speed
+on:
+  pull_request:
+    paths: ["src/**", "benchmarks/**", "tsconfig*.json", "package-lock.json", ".github/workflows/speed.yml"]
+permissions: { contents: read }
+concurrency: { group: "speed-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { runtime: [node, bun] }
+    # Naming bash turns on pipefail. Without it, `compare.mjs | tee` always passes.
+    defaults: { run: { shell: bash } }
+    env: { RUNTIME: "${{ matrix.runtime }}" }
+    steps:
+      # GitHub checks out the branch merged into main, so its first parent is main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: branch, fetch-depth: 2, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, cache: npm, cache-dependency-path: branch/package-lock.json }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: git -C branch worktree add --quiet ../main HEAD^1
+      - name: Build both
+        run: for side in main branch; do (cd $side && npm ci && npm run build); done
+      # Shared machines are too noisy to fail on this one.
+      - name: Requests per second
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq wrk
+          mkdir load && cd load && cp ../branch/benchmarks/post.lua .
+          for side in main branch; do
+            mkdir $side && cp ../branch/benchmarks/wayu.mjs $side/app.mjs
+            (cd $side && npm init -y && npm pkg set type=module && npm i --silent "../../$side") >/dev/null
+          done
+          bash ../branch/benchmarks/run.sh "$RUNTIME" main branch | tee runs.txt
+          { echo "### Requests per second"; echo; node ../branch/benchmarks/table.mjs < runs.txt; echo; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Time per request
+        run: node branch/benchmarks/compare.mjs main/dist branch/dist "$RUNTIME" | tee -a "$GITHUB_STEP_SUMMARY"

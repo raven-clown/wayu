@@ -39,7 +39,7 @@ Write the gap of each cell in microseconds, and the 3 largest causes, under "Fin
 **Files:** `benchmarks/compare.mjs`, `.github/workflows/speed.yml`, `docs/STACK.md`
 
 - For each pull request, build `main` and the branch into two folders. `overhead.mjs` takes the folder as an argument.
-- Run `overhead.mjs` for both, 5 times, alternating. Fail when the branch is more than 5% slower on any line.
+- Run `overhead.mjs` for both, 5 times, alternating. Fail when the branch is more than 5% and 0.05 us slower on any line, in the fastest and the middle run, twice in a row. With the 5% rule alone, equal code fails more than half of the time.
 - Also run `wrk` (from apt) against both and put the table in the job summary. Do not fail on it, because shared runners are too noisy.
 - Add the `wrk` use in CI to `docs/STACK.md`.
 

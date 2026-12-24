@@ -12,7 +12,7 @@ export interface ServeOptions {
   admin?: number | { port: number; hostname?: string }
   /** Time to keep serving after SIGTERM, in ms. Default: 5,000 in Kubernetes, else 0. */
   drain?: number
-  /** Longest wait for running work after that, in ms. Default: 20,000. */
+  /** Longest wait for running requests after that, in ms. Then they are cut. Default: 20,000. */
   grace?: number
   /** Shut down on SIGTERM and SIGINT, then exit. Default: true. */
   signals?: boolean
@@ -21,9 +21,15 @@ export interface ServeOptions {
 export interface Running {
   port: number
   url: string
-  /** Finishes running requests, then stops consumers and modules. */
+  /** Finishes running requests, for `grace` at most, then stops consumers and modules. */
   close(): Promise<void>
 }
+
+// Modules still get to stop after open streams used up the whole grace time.
+const TIME_TO_STOP = 3_000
+const ADMIN_GRACE = 500
+// `setTimeout` runs at once when the time is longer, such as Infinity.
+const LONGEST_TIMER = 2 ** 31 - 1
 
 // Load balancers need a moment to notice that this instance is going away.
 const defaultDrain = () => ((globalThis as any).process?.env?.KUBERNETES_SERVICE_HOST ? 5_000 : 0)
@@ -43,18 +49,39 @@ export async function serve(app: App<any>, options: ServeOptions = {}): Promise<
       state = 'stopping'
       server.drain()
       if (wait) await sleep(wait)
-      await server.close()
+      await closeWithin(server, grace)
       await app.stop()
-      await admin?.close()
-    })()
+      if (admin) await closeWithin(admin, ADMIN_GRACE)
+    })().finally(ignoreSignals)
     return closing
   }
-  if (signals) exitOnSignal(() => close(drain), drain + grace)
+  const ignoreSignals = signals
+    ? exitOnSignal(() => close(drain), drain + grace + TIME_TO_STOP)
+    : undefined
+  // An IPv6 address needs brackets in a URL.
+  const isBare = hostname?.includes(':') && !hostname.startsWith('[')
+  const host = isBare ? `[${hostname}]` : (hostname ?? 'localhost')
   return {
     port: server.port,
-    url: `http://${hostname ?? 'localhost'}:${server.port}`,
+    url: `http://${host}:${server.port}`,
     close: () => close(0),
   }
+}
+
+/** A stream can stay open for days, and a slow client can hold a request open just as long. */
+async function closeWithin(listener: Listener, limit: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(
+      () => {
+        listener.cut()
+        resolve()
+      },
+      Math.min(limit, LONGEST_TIMER),
+    )
+  })
+  await Promise.race([listener.close(), late])
+  clearTimeout(timer)
 }
 
 async function listenAdmin(
@@ -78,11 +105,12 @@ async function startApp(
     return await listen(app, port, hostname)
   } catch (error) {
     await app.stop().catch(() => {})
-    await admin?.close()
+    if (admin) await closeWithin(admin, ADMIN_GRACE)
     throw error
   }
 }
 
+/** Returns a function that stops listening, so a closed server leaves nothing behind. */
 function exitOnSignal(close: () => Promise<void>, limit: number) {
   const { process } = globalThis as any
   if (!process?.on) return
@@ -91,9 +119,14 @@ function exitOnSignal(close: () => Promise<void>, limit: number) {
     process.exit(1)
   }
   const quit = () => {
-    setTimeout(() => fail(`Work was still running after ${limit} ms`), limit).unref()
+    const giveUp = () => fail(`Work was still running after ${limit} ms`)
+    setTimeout(giveUp, Math.min(limit, LONGEST_TIMER)).unref()
     close().then(() => process.exit(0), fail)
   }
   process.once('SIGTERM', quit)
   process.once('SIGINT', quit)
+  return () => {
+    process.off('SIGTERM', quit)
+    process.off('SIGINT', quit)
+  }
 }

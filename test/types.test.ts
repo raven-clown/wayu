@@ -56,8 +56,22 @@ route.get('/x', { returns: User }, () => ({ id: 'one', name: 'a' }))
 // @ts-expect-error ":uid" is not in the path
 route.get('/x/:id', { params: { uid: t.int() } }, () => 1)
 
-const app = createApp({ routes: [getUser, group('/v1', [create, plain]), feed] })
+const item = route.get('/items/:id', { params: { id: t.int() } }, (c) => c.params.id)
+const list = route.get('/items', () => [1])
+const tenant = group('/t/:tenant', [item, group('/in/:area', [list])])
+const app = createApp({ routes: [getUser, group('/v1', [create, plain]), feed, tenant] })
 const api = createClient<typeof app>('http://x')
+
+export async function paramsInAPrefix() {
+  await api['GET /t/:tenant/items/:id']({ params: { tenant: 'acme', id: 7 } })
+  await api['GET /t/:tenant/in/:area/items']({ params: { tenant: 'acme', area: 'eu' } })
+  // @ts-expect-error the param of the prefix is missing
+  await api['GET /t/:tenant/items/:id']({ params: { id: 7 } })
+  // @ts-expect-error params are required
+  await api['GET /t/:tenant/in/:area/items']()
+  // @ts-expect-error wrong type
+  await api['GET /t/:tenant/items/:id']({ params: { tenant: 'acme', id: 'x' } })
+}
 
 export async function client() {
   const a = await api['GET /users/:id']({ params: { id: 1 }, query: { tag: ['a'] } })

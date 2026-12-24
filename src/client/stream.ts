@@ -20,13 +20,18 @@ const CUT_SHORT: Problem = {
 }
 
 /** Reads server-sent events as values. */
-export async function* readEvents(response: Response): AsyncGenerator<any> {
+export async function* readEvents(response: Response, signal: AbortSignal): AsyncGenerator<any> {
   const decoder = new TextDecoderStream() as ReadableWritablePair<string, any>
   const reader = response.body!.pipeThrough(decoder).getReader()
+  // A call inside the process has no connection to cut, so end the stream here.
+  const stop = () => void reader.cancel(signal.reason).catch(() => {})
+  signal.addEventListener('abort', stop, { once: true })
   let buffer = ''
   try {
     while (true) {
+      signal.throwIfAborted()
       const { done, value } = await reader.read()
+      signal.throwIfAborted()
       if (done) throw new StreamError(CUT_SHORT)
       buffer += value
       const blocks = buffer.split('\n\n')
@@ -40,6 +45,7 @@ export async function* readEvents(response: Response): AsyncGenerator<any> {
       }
     }
   } finally {
+    signal.removeEventListener('abort', stop)
     await reader.cancel().catch(() => {})
   }
 }

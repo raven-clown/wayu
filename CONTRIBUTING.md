@@ -35,7 +35,7 @@ An issue that names a task from the plan, such as `D-2`, follows the details of 
 
 Each of these lives in its own file and needs no change to the core:
 
-- **Brokers:** NATS JetStream, RabbitMQ. Implement `Broker` from `src/events/broker.ts` and pass `contract()` from `test/support/contract.ts`.
+- **Brokers:** others than Kafka, NATS and RabbitMQ, which are in the plan. Implement `Broker` from `src/events/broker.ts` and pass `contract()` from `test/support/contract.ts`. Both change in task M1-2, so wait for that one.
 - **Extras:** sessions, compression, ETags.
 - **Examples:** Cloudflare Workers, a React front end, a database library.
 

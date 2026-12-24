@@ -1,18 +1,20 @@
 // Time Wayu needs per request, without a network. Lower is better.
-//   npm run build && node benchmarks/overhead.mjs [dist folder]
+//   npm run build && node benchmarks/overhead.mjs [dist folder] [--json]
 // core: app.handle. web: app.fetch as Bun, Deno and Workers call it, see benchmarks/README.md.
 // node: the Node handler with stand-in req and res.
 import { EventEmitter } from 'node:events'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const dist = process.argv[2]
-  ? pathToFileURL(resolve(process.argv[2])).href
+const isJson = process.argv.includes('--json')
+const folder = process.argv.slice(2).find((arg) => arg !== '--json')
+const dist = folder
+  ? pathToFileURL(resolve(folder)).href
   : new URL('../dist', import.meta.url).href
 const { createApp, route, t } = await import(`${dist}/index.js`)
 const { toNodeHandler } = await import(`${dist}/runtime/node.js`)
 
-const ROUNDS = 8
+const ROUNDS = Number(process.env.ROUNDS ?? 8)
 const CALLS = 100_000
 const User = t.object({ id: t.int(), name: t.string() })
 const NewUser = { name: t.string(), age: t.int(), tags: t.array(t.string()) }
@@ -36,24 +38,44 @@ const handleOnNode = toNodeHandler(app)
 const JSON_TEXT = '{"name":"Somchai","age":30,"tags":["a","b","c"]}'
 const bytes = new TextEncoder().encode(JSON_TEXT)
 const CASES = [
-  { name: 'Text', method: 'GET', target: '/' },
-  { name: 'GET', method: 'GET', target: '/users/7?name=a' },
-  { name: 'POST', method: 'POST', target: '/users' },
+  { name: 'Text', method: 'GET', target: '/', reply: 'hi' },
+  { name: 'GET', method: 'GET', target: '/users/7?name=a', reply: '{"id":7,"name":"a"}' },
+  { name: 'POST', method: 'POST', target: '/users', reply: '{"id":30,"name":"Somchai"}' },
 ]
 
 const rows = []
 for (const one of CASES) {
+  await checkReplies(one)
   const core = await best(() => app.handle(toSource(one)))
   const request = await best(() => toRequest(one))
   const web = (await best(() => readAll(app.fetch(toRequest(one))))) - request
   const node = await best(() => runOnNode(one))
   rows.push({ case: one.name, core, web, node })
 }
-console.log(`${typeof Bun === 'undefined' ? `Node ${process.version}` : `Bun ${Bun.version}`}`)
-console.log('microseconds per request: core / web / node')
-for (const row of rows) {
-  const cells = [row.core, row.web, row.node].map((value) => value.toFixed(2).padStart(6))
-  console.log(`${row.case.padEnd(5)} ${cells.join(' ')}`)
+if (isJson) console.log(JSON.stringify(rows))
+else print()
+
+function print() {
+  console.log(`${typeof Bun === 'undefined' ? `Node ${process.version}` : `Bun ${Bun.version}`}`)
+  console.log('microseconds per request: core / web / node')
+  for (const row of rows) {
+    const cells = [row.core, row.web, row.node].map((value) => value.toFixed(2).padStart(6))
+    console.log(`${row.case.padEnd(5)} ${cells.join(' ')}`)
+  }
+}
+
+/** An error reply is quick to make, so a broken build would look fast. */
+async function checkReplies(one) {
+  const replies = {
+    core: await app.handle(toSource(one)),
+    web: await app.fetch(toRequest(one)),
+    node: await runOnNode(one),
+  }
+  for (const [path, { status, body }] of Object.entries(replies)) {
+    const text = await new Response(body).text()
+    if (status === 200 && text === one.reply) continue
+    throw new Error(`${one.name} ${path} gave a wrong reply: ${status} ${text}`)
+  }
 }
 
 /** The best of several rounds, in microseconds per call. */
@@ -108,13 +130,16 @@ function runOnNode({ method, target }) {
     pause() {},
   })
   return new Promise((done) => {
+    let status = 0
     const out = Object.assign(new EventEmitter(), {
       destroyed: false,
       writableFinished: false,
-      writeHead() {},
+      writeHead(code) {
+        status = code
+      },
       write: () => true,
-      end: done,
-      destroy: done,
+      end: (body) => done({ status, body }),
+      destroy: () => done({ status, body: 'cut short' }),
     })
     handleOnNode(input, out)
     // The routes here have no async middleware, so the body is read before this runs.

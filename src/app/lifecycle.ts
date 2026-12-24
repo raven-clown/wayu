@@ -52,11 +52,12 @@ export function createLifecycle(
   const ready = async (): Promise<Readiness> => {
     const checks: Record<string, boolean> = {}
     const run = async (name: string, check: () => unknown) => {
+      let isReady = false
       try {
-        checks[name] = (await check()) !== false
-      } catch {
-        checks[name] = false
-      }
+        isReady = (await check()) !== false
+      } catch {}
+      // A module may be called "bus" too. Then both have to be ready.
+      checks[name] = isReady && checks[name] !== false
     }
     const all = modules.flatMap((m) => (m.ready ? [run(m.name, m.ready)] : []))
     if (bus) all.push(run('bus', () => bus.broker.ready()))
