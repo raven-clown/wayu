@@ -62,7 +62,7 @@ Each release does one thing that a user can notice.
 
 | Version | Contents | Ready when |
 |---|---|---|
-| 0.2.0-beta.1 | Faster replies on every runtime, less work per request on Node and Bun, a speed check in CI | Against Fastify, Elysia and Hono, no rival is more than 5% ahead in any column of the README benchmark, on Node and Bun. If one still is, it ships anyway and the README shows it |
+| 0.2.0-beta.1 | Less work per request on Node and Bun, a speed check in CI | Against Fastify, Elysia and Hono, no rival is more than 5% ahead in any column of the README benchmark, on Node and Bun. If one still is, it ships anyway and the README shows it |
 | 0.2.0-beta.2 | `status` and `redirect`, typed cookies, file uploads with `t.file`, `group` with middleware, `bearer` | Each one has a test for the types users see, and a sample in the README |
 | 0.2.0-beta.3 | New `Broker` interface with `id`, `key`, `tx` and `start`. Redis and memory use it | The broker contract passes |
 | 0.2.0-beta.4 | `wayux/kafka`: publish, consume, order by key | The contract passes on Kafka |

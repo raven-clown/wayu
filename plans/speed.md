@@ -46,11 +46,7 @@ Write the gap of each cell in microseconds, and the 3 largest causes, under "Fin
 **Prove:** add a 2 us busy loop to `src/http/compile.ts` for a moment. The check must fail.
 
 ## S-3 Clean and write a reply in one pass
-**Files:** `src/schema/`, `src/http/reply.ts`
-
-At startup, build a writer from the reply schema with closures. It walks the value once, keeps only the declared fields and writes the JSON text directly.
-
-**Tests:** for every kind of schema, the output equals `JSON.stringify` of today's cleaned value, also for strings with quotes, control characters and lone surrogates, `undefined` fields, `Date` and `toJSON`, and nested arrays. Undeclared fields never appear. Zod, Valibot and ArkType replies still work.
+**Closed without a code change.** The idea was a writer, built at startup from the reply schema with closures. It walks the value once, keeps only the declared fields and writes the JSON text directly. A prototype was slower for most replies on Bun and Node 26, and gave mixed results on Node 22. The numbers are under "Findings".
 
 ## S-4 Node: fewer objects per request
 **Files:** `src/runtime/node.ts`
@@ -129,6 +125,27 @@ Profiles: `benchmarks/profile.sh`, 5 s each of Text, GET and POST. Samples: Bun 
 
    A string body already gets `text/plain;charset=utf-8`, so a plain 200 text reply needs no init. That saves about 0.22 us of the 0.32 us Text gap. Reusing an init object saves only 0.05 us. S-5 should leave out the init where the defaults are right, and measure `Response.json` for JSON replies.
 2. **Bun: `WebSource`.** Its constructor (`request.url`, `targetOf`) takes 7.7%. Hono's `getPath` costs about the same, so this is a smaller win. Read `request.url` only once, and only when routing needs it.
-3. **Node: the gap is not yet explained.** `writev` takes 35% of the samples for both Wayu and Fastify. Framework code is 9.5% of busy time for Wayu and 9.0% for Fastify, which is about 0.1 us of a gap of about 1.3 us. So most of the gap is in how Node's own code is driven, not in Wayu's code. The first suspect is `send()` in `src/runtime/node.ts`: `writeHead` with a header object, and `Buffer.byteLength` before it. S-4 starts by comparing the `node:http` frames of both profiles (`_storeHeader`, `writevGeneric`, `processHeader`) before changing anything. S-3 still helps every runtime, but it is not the Node fix.
+3. **Node: the gap is not yet explained.** `writev` takes 35% of the samples for both Wayu and Fastify. Framework code is 9.5% of busy time for Wayu and 9.0% for Fastify, which is about 0.1 us of a gap of about 1.3 us. So most of the gap is in how Node's own code is driven, not in Wayu's code. The first suspect is `send()` in `src/runtime/node.ts`: `writeHead` with a header object, and `Buffer.byteLength` before it. S-4 starts by comparing the `node:http` frames of both profiles (`_storeHeader`, `writevGeneric`, `processHeader`) before changing anything.
 
 Elysia 1.4 does not prebuild the `GET /` reply. It spends 2.7% in `Response`, like Elysia 2. So the Text target on Bun stays as it is.
+
+**S-3: one pass is not faster**
+
+24 December 2026, on Windows. Node 26 ran in Docker. Microseconds to clean one reply, write its JSON and turn it into bytes, best of 7 rounds, today / one pass:
+
+| Reply | Node 22.15 | Node 26.15 | Bun 1.5 |
+|---|--:|--:|--:|
+| 2 fields | 0.23 / 0.20 | 0.17 / 0.21 | 0.11 / 0.16 |
+| 10 fields | 0.73 / 0.63 | 0.48 / 0.57 | 0.32 / 0.64 |
+| 100 items, 2 fields each | 11.50 / 12.11 | 7.84 / 10.26 | 4.96 / 14.55 |
+| 100 items, 10 fields each | 57.92 / 59.88 | 33.93 / 47.80 | 21.03 / 70.45 |
+| 1,000 integers | 22.88 / 23.00 | 16.93 / 19.18 | 15.86 / 54.70 |
+| 5 KB of text | 4.23 / 3.96 | 2.07 / 3.38 | 0.93 / 0.97 |
+| 5 KB of text with quotes | 8.79 / 9.19 | 5.04 / 5.30 | 1.53 / 1.58 |
+| 200 Thai letters | 0.67 / 0.53 | 0.51 / 0.39 | 0.34 / 0.48 |
+
+- The built-in `JSON.stringify` is mostly faster than closures that join text, most of all on Bun and on newer Node.
+- Where Node gets faster, a small reply saves 0.03 to 0.14 us. A whole GET takes about 13 us in the README run, so that is about 1% or less.
+- A second prototype left out `min`, `max`, `format` and the list of problems, so it did less than a real writer must do. It saved up to 0.16 us for an object with 10 fields and up to 12% for a list on Node. On Bun, a list still took 2.5 to 3.1 times as long as today.
+- A writer for some runtimes or replies only would mean two versions of the code that drops undeclared fields. The gain is too small for that risk.
+- A cheaper loop in the clean step, with `JSON.stringify` as it is, gave no clear gain on Node and was a little slower on Bun.
