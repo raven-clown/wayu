@@ -13,6 +13,7 @@ import {
 } from './schema.ts'
 import type { In, Out, SchemaLike, Shape, ShapeIn, ShapeOut } from './standard.ts'
 
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 const FORMATS = {
   email: /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/,
   uuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
@@ -52,10 +53,38 @@ function string(options: StringOptions = {}): Schema<string> {
     if (typeof value !== 'string') return issue(v, 'must be a string')
     if (value.length < min) return issue(v, `must be at least ${min} characters`)
     if (value.length > max) return issue(v, `must be at most ${max} characters`)
-    if (format && !FORMATS[format].test(value)) return issue(v, `must be a valid ${format}`)
+    if (format && !matchesFormat(format, value)) return issue(v, `must be a valid ${format}`)
     if (pattern && !pattern.test(value)) return issue(v, 'has the wrong format')
     return value
   })
+}
+
+function matchesFormat(format: keyof typeof FORMATS, value: string): boolean {
+  if (!FORMATS[format].test(value)) return false
+  if (format !== 'date' && format !== 'date-time') return true
+  const year = Number(value.slice(0, 4))
+  const month = Number(value.slice(5, 7))
+  const day = Number(value.slice(8, 10))
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+  const lastDay = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1]
+  if (!lastDay || day < 1 || day > lastDay) return false
+  return format === 'date' || validTime(value)
+}
+
+function validTime(value: string): boolean {
+  const hour = Number(value.slice(11, 13))
+  const minute = Number(value.slice(14, 16))
+  const second = Number(value.slice(17, 19))
+  if (hour > 23 || minute > 59 || second > 60) return false
+  let offset = 0
+  if (!value.endsWith('Z')) {
+    const hours = Number(value.slice(-5, -3))
+    const minutes = Number(value.slice(-2))
+    if (hours > 23 || minutes > 59) return false
+    offset = (hours * 60 + minutes) * (value.at(-6) === '-' ? -1 : 1)
+  }
+  // A leap second falls in the last minute of the UTC day.
+  return second < 60 || (hour * 60 + minute - offset + 1) % 1440 === 0
 }
 
 function number(options: Range = {}): Schema<number> {
