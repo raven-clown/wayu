@@ -17,8 +17,9 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 const FORMATS = {
   email: /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/,
   uuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-  'date-time': /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/,
-  date: /^\d{4}-\d\d-\d\d$/,
+  'date-time':
+    /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:(?:[0-5]\d|60)(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/,
+  date: /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/,
 } as const
 // Each digit can match in one place only, so a long wrong value is refused in one pass.
 const NUMERIC = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
@@ -62,29 +63,26 @@ function string(options: StringOptions = {}): Schema<string> {
 function matchesFormat(format: keyof typeof FORMATS, value: string): boolean {
   if (!FORMATS[format].test(value)) return false
   if (format !== 'date' && format !== 'date-time') return true
-  const year = Number(value.slice(0, 4))
-  const month = Number(value.slice(5, 7))
   const day = Number(value.slice(8, 10))
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-  const lastDay = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1]
-  if (!lastDay || day < 1 || day > lastDay) return false
-  return format === 'date' || validTime(value)
+  if (day > 28 && day > daysInMonth(value)) return false
+  return format === 'date' || !value.startsWith('60', 17) || validLeapSecond(value)
 }
 
-function validTime(value: string): boolean {
-  const hour = Number(value.slice(11, 13))
-  const minute = Number(value.slice(14, 16))
-  const second = Number(value.slice(17, 19))
-  if (hour > 23 || minute > 59 || second > 60) return false
-  let offset = 0
+function daysInMonth(value: string): number {
+  const month = Number(value.slice(5, 7))
+  if (month !== 2) return DAYS_IN_MONTH[month - 1]!
+  const year = Number(value.slice(0, 4))
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
+}
+
+function validLeapSecond(value: string): boolean {
+  let utcMinutes = Number(value.slice(11, 13)) * 60 + Number(value.slice(14, 16))
   if (!value.endsWith('Z')) {
-    const hours = Number(value.slice(-5, -3))
-    const minutes = Number(value.slice(-2))
-    if (hours > 23 || minutes > 59) return false
-    offset = (hours * 60 + minutes) * (value.at(-6) === '-' ? -1 : 1)
+    const offset = Number(value.slice(-5, -3)) * 60 + Number(value.slice(-2))
+    utcMinutes += value.at(-6) === '-' ? offset : -offset
   }
   // A leap second falls in the last minute of the UTC day.
-  return second < 60 || (hour * 60 + minute - offset + 1) % 1440 === 0
+  return (utcMinutes + 1) % 1440 === 0
 }
 
 function number(options: Range = {}): Schema<number> {

@@ -366,9 +366,12 @@ test('date and date-time check the calendar and clock', async () => {
   assert.equal((await http(app, '/day', json('2000-02-29'))).status, 200)
   for (const time of [
     '2026-02-29T12:00:00Z',
+    '2026-01-01T24:00:00Z',
     '2026-01-01T25:00:00Z',
+    '2026-01-01T10:60:00Z',
     '2026-01-01T10:61:00Z',
     '2026-01-01T10:00:61Z',
+    '2026-01-01T10:00:00+24:00',
     '2026-01-01T10:00:00+99:99',
     '2026-01-01T10:00:00-05:60',
     '2026-01-01T12:00:60Z',
@@ -378,6 +381,7 @@ test('date and date-time check the calendar and clock', async () => {
   for (const time of [
     '2024-02-29T12:34:56.123456+07:00',
     '2016-12-31T23:59:60Z',
+    '2016-12-31T18:59:60-05:00',
     '2017-01-01T05:29:60+05:30',
   ]) {
     assert.equal((await http(app, '/time', json(time))).status, 200, time)

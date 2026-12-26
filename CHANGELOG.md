@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- `t.string` now rejects impossible dates such as February 30 and out-of-range times and offsets in `date-time` strings.
+- The `date` and `date-time` formats in `t.string` reject invalid dates, times and UTC offsets, such as February 30 or `25:00`. This also applies to replies with `returns` and to events.
 
 ## 0.1.3
 
