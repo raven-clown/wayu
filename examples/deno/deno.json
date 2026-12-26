@@ -1,0 +1,18 @@
+{
+  "imports": {
+    "wayux": "npm:wayux"
+  },
+  "tasks": {
+    "start": "deno run --allow-net --allow-env main.ts",
+    "check": "deno check main.ts"
+  }
+}
+
+
+
+
+
+
+
+
+
