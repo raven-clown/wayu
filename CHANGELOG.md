@@ -6,6 +6,10 @@
 
 - Client results always include a `Headers` instance (empty after a network error) instead of `Headers | null`.
 
+### Fixed
+
+- The `date` and `date-time` formats in `t.string` reject invalid dates, times and UTC offsets, such as February 30 or `25:00`. This also applies to replies with `returns` and to events.
+
 ## 0.1.3
 
 Fixes from going through all of the code. Most apps need no change. Set a higher `grace` if you have requests or streams that run longer than 20 seconds, because closing the server now cuts them. If a `group` prefix has a param, TypeScript now checks it: send it as a string, and remove a `@ts-expect-error` you added for it.
